@@ -1,0 +1,5 @@
+# Python hệ thống chạy run_video.py, gen_keyframes.py, check_identity.py, assemble.py (UGC_PYTHON).
+# Chỉ các gói ngoài thư viện chuẩn mà các script này import; bản đang dùng trên máy thử.
+pillow==13.0.0
+opencv-python-headless==4.14.0.94
+numpy==2.4.6

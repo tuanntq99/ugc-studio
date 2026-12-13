@@ -1,0 +1,63 @@
+"""Mở cửa sổ UGC Studio: python -m ugc_studio.app"""
+import logging
+import time
+from logging.handlers import RotatingFileHandler
+
+from . import paths
+
+log = logging.getLogger("ugc_studio.app")
+UI = paths.RES_ROOT / "ui" / "index.html"
+
+
+def setup_logging() -> None:
+    paths.LOGS.mkdir(parents=True, exist_ok=True)
+    h = RotatingFileHandler(paths.LOGS / "app.log", maxBytes=1_000_000, backupCount=3, encoding="utf-8")
+    h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
+    root = logging.getLogger()
+    root.setLevel(logging.INFO)
+    root.addHandler(h)
+
+
+def main() -> None:
+    import webview
+    from .api import Api
+
+    if not paths.APP_ROOT_FOUND:
+        import ctypes   # UGC_APP_ROOT sai (exe ngoài repo chạy kiểu standalone nên không rơi vào đây): báo rồi thoát thay vì chạy sai chỗ
+        ctypes.windll.user32.MessageBoxW(
+            None, "UGC_APP_ROOT đang trỏ tới một thư mục không phải ugc-studio.\n"
+                  "Hãy xóa biến môi trường UGC_APP_ROOT hoặc sửa lại cho đúng, rồi mở lại app.",
+            "UGC Studio", 0x10)
+        return
+    setup_logging()
+    log.info("khởi động (exe=%s) APP_ROOT=%s", paths.FROZEN, paths.APP_ROOT)
+    api = Api()
+    window = webview.create_window("UGC Studio", str(UI), js_api=api, width=1280, height=800,
+                                   min_size=(1280, 720))
+    window.events.shown += lambda: log.info("window shown")
+
+    def _on_closing():
+        try:
+            if not api.has_active_render().get("active"):
+                return True
+            ok = window.create_confirmation_dialog(
+                "Đang render",
+                "Render (hoặc tạo keyframe) vẫn đang chạy. Đóng app sẽ hủy (phần đã xong được giữ lại). Đóng?")
+            if not ok:
+                return False
+        except Exception:
+            log.exception("lỗi khi hỏi đóng cửa sổ — hủy việc đang chạy rồi đóng")
+        api.cancel_all_renders()
+        # chờ luồng theo dõi kịp taskkill cây tiến trình, kẻo app thoát để lại run_video.py mồ côi
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline and api.has_active_render().get("active"):
+            time.sleep(0.2)
+        return True
+
+    window.events.closing += _on_closing
+    webview.start()
+    log.info("đã đóng")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,52 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write   # chỉ để tạo Release; không cần quyền nào khác
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: Cài thư viện Python
+        run: python -m pip install --upgrade pip -r requirements.txt pyinstaller
+
+      - name: Build exe một file
+        run: python -m PyInstaller --noconfirm --clean --distpath dist --workpath build packaging/ugc-studio.spec
+
+      - name: Kiểm kích thước và tính SHA-256
+        id: hash
+        shell: pwsh
+        run: |
+          $exe = Get-Item "dist/UGC Studio.exe"
+          $mb = [math]::Round($exe.Length / 1MB, 1)
+          if ($exe.Length -gt 30MB) { throw "Exe $mb MB vượt giới hạn 30 MB" }
+          $sha = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
+          "sha=$sha" >> $env:GITHUB_OUTPUT
+          "size=$mb" >> $env:GITHUB_OUTPUT
+          "$sha  UGC Studio.exe" | Out-File -Encoding ascii "dist/UGC-Studio.exe.sha256"
+
+      - name: Tạo Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/UGC Studio.exe
+            dist/UGC-Studio.exe.sha256
+          generate_release_notes: true
+          body: |
+            SHA-256 của `UGC Studio.exe` (${{ steps.hash.outputs.size }} MB):
+
+            ```
+            ${{ steps.hash.outputs.sha }}
+            ```
+
+            Kiểm trong PowerShell: `Get-FileHash "UGC Studio.exe" -Algorithm SHA256`

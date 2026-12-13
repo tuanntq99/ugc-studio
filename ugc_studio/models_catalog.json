@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "note": "Kích thước = file thật trên máy dev 2026-12-11. url chỉ điền khi HEAD trả đúng số byte; null = chưa có nguồn khớp, không có nút tải.",
+  "groups": [
+    {"id": "script", "name": "Viết kịch bản"},
+    {"id": "image", "name": "Tạo ảnh"},
+    {"id": "compose", "name": "Ghép ảnh"},
+    {"id": "video", "name": "Video cảnh"},
+    {"id": "lipsync", "name": "Nhép miệng"},
+    {"id": "voice", "name": "Giọng đọc"},
+    {"id": "check", "name": "Nhận diện / kiểm tra"}
+  ],
+  "models": [
+    {"id": "claude", "group": "script", "role": "llm", "rank": 1, "name": "Claude (Claude CLI)", "kind": "cli",
+     "license": "Điều khoản Anthropic", "commercial": true, "vram_gb": 0, "used_by": ["claude_bridge"], "manage": false},
+
+    {"id": "z_image_turbo", "group": "image", "role": "t2i", "rank": 1, "name": "Z-Image Turbo int8 + Qwen3-4B", "kind": "comfy",
+     "license": "Apache-2.0", "commercial": true, "vram_gb": 8, "used_by": ["gen_image.py"], "manage": true,
+     "files": [
+       {"rel": "diffusion_models/z_image_turbo_int8_convrot.safetensors", "bytes": 6201001296, "url": "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/diffusion_models/z_image_turbo_int8_convrot.safetensors"},
+       {"rel": "text_encoders/qwen_3_4b_fp8_mixed.safetensors", "bytes": 5631994051, "url": "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/text_encoders/qwen_3_4b_fp8_mixed.safetensors"},
+       {"rel": "vae/ae.safetensors", "bytes": 335304388, "url": "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors"}
+     ]},
+
+    {"id": "qwen_image_edit_2511", "group": "compose", "role": "edit", "rank": 1, "name": "Qwen-Image-Edit-2511 int8 + Lightning", "kind": "comfy",
+     "license": "Apache-2.0", "commercial": true, "vram_gb": 8, "used_by": ["gen_compose.py", "gen_keyframes.py"], "manage": true,
+     "files": [
+       {"rel": "diffusion_models/qwen_image_edit_2511_int8_convrot.safetensors", "bytes": 20499083824, "url": "https://huggingface.co/Comfy-Org/Qwen-Image-Edit_ComfyUI/resolve/main/split_files/diffusion_models/qwen_image_edit_2511_int8_convrot.safetensors"},
+       {"rel": "text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors", "bytes": 9384670680, "url": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors"},
+       {"rel": "vae/qwen_image_vae.safetensors", "bytes": 253806246, "url": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/vae/qwen_image_vae.safetensors"},
+       {"rel": "loras/Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors", "bytes": 849608296, "url": "https://huggingface.co/lightx2v/Qwen-Image-Edit-2511-Lightning/resolve/main/Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors"},
+       {"rel": "loras/Qwen-Image-Edit-2511-Lightning-8steps-V1.0-bf16.safetensors", "bytes": 849608296, "url": "https://huggingface.co/lightx2v/Qwen-Image-Edit-2511-Lightning/resolve/main/Qwen-Image-Edit-2511-Lightning-8steps-V1.0-bf16.safetensors"}
+     ]},
+
+    {"id": "wan21_i2v_14b", "group": "video", "role": "i2v", "rank": 1, "name": "Wan2.1 I2V 14B fp8 + lightx2v", "kind": "comfy",
+     "license": "Apache-2.0", "commercial": true, "vram_gb": 8, "used_by": ["gen_action.py", "gen_talk.py"], "manage": true,
+     "files": [
+       {"rel": "diffusion_models/Wan2_1-I2V-14B-480p_fp8_e4m3fn_scaled_KJ.safetensors", "bytes": 16643349018, "url": "https://huggingface.co/Kijai/WanVideo_comfy_fp8_scaled/resolve/main/I2V/Wan2_1-I2V-14B-480p_fp8_e4m3fn_scaled_KJ.safetensors"},
+       {"rel": "loras/lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors", "bytes": 738005744, "url": "https://huggingface.co/Kijai/WanVideo_comfy/resolve/main/Lightx2v/lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors"},
+       {"rel": "text_encoders/umt5_xxl_int8_convrot.safetensors", "bytes": 5690749617, "url": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/text_encoders/umt5_xxl_int8_convrot.safetensors"},
+       {"rel": "vae/Wan2_1_VAE_bf16.safetensors", "bytes": 253806278, "url": "https://huggingface.co/Kijai/WanVideo_comfy/resolve/main/Wan2_1_VAE_bf16.safetensors"}
+     ]},
+
+    {"id": "wan22_ti2v_5b", "group": "video", "role": "i2v", "rank": 2, "name": "Wan2.2 TI2V 5B (nhẹ hơn)", "kind": "comfy",
+     "license": "Apache-2.0", "commercial": true, "vram_gb": 8, "used_by": ["gen_video.py"], "manage": true,
+     "files": [
+       {"rel": "diffusion_models/wan2.2_ti2v_5B_fp16.safetensors", "bytes": 9999658848, "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_ti2v_5B_fp16.safetensors"},
+       {"rel": "text_encoders/umt5_xxl_int8_convrot.safetensors", "bytes": 5690749617, "url": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/text_encoders/umt5_xxl_int8_convrot.safetensors"},
+       {"rel": "vae/wan2.2_vae.safetensors", "bytes": 1409400960, "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/vae/wan2.2_vae.safetensors"}
+     ]},
+
+    {"id": "infinitetalk", "group": "lipsync", "role": "talk", "rank": 1, "name": "InfiniteTalk + wav2vec2-chinese", "kind": "comfy",
+     "license": "Apache-2.0 (InfiniteTalk); MIT (wav2vec2-chinese-base)", "commercial": true, "vram_gb": 8, "used_by": ["gen_talk.py"], "manage": true,
+     "requires": ["wan21_i2v_14b"],
+     "files": [
+       {"rel": "model_patches/wan2.1_infiniteTalk_single_fp16.safetensors", "bytes": 5125258232, "url": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/model_patches/wan2.1_infiniteTalk_single_fp16.safetensors"},
+       {"rel": "audio_encoders/wav2vec2-chinese-base_fp16.safetensors", "bytes": 190115368, "url": "https://huggingface.co/Kijai/wav2vec2_safetensors/resolve/main/wav2vec2-chinese-base_fp16.safetensors"}
+     ]},
+
+    {"id": "voxcpm2", "group": "voice", "role": "tts", "rank": 1, "name": "VoxCPM2", "kind": "hf",
+     "license": "Apache-2.0", "commercial": true, "vram_gb": 8, "used_by": ["gen_voice.py", "run_video.py"], "manage": true,
+     "repo": "openbmb/VoxCPM2", "rev": "7936080b41163874f38610f46f438e2c0757f9fd", "bytes": 4960731830, "hf_cache": "omnivoice",
+     "note": "Script đọc model từ %LOCALAPPDATA%\\OmniVoice\\hf_cache; Python của engine VoxCPM2 cài ở Đợt 5."},
+
+    {"id": "omnivoice", "group": "voice", "role": "tts", "rank": 2, "name": "OmniVoice", "kind": "hf",
+     "license": "CC-BY-NC-4.0", "commercial": false, "vram_gb": 8, "used_by": [], "manage": false,
+     "repo": "k2-fsa/OmniVoice", "rev": null, "bytes": null,
+     "note": "Không cho dùng thương mại: app không tải, không dùng."},
+
+    {"id": "whisper_large_v3", "group": "check", "role": "asr", "rank": 1, "name": "faster-whisper large-v3", "kind": "hf",
+     "license": "MIT", "commercial": true, "vram_gb": 0, "used_by": ["pick_voice.py --model large-v3"], "manage": true,
+     "repo": "Systran/faster-whisper-large-v3", "rev": "edaa852ec7e145841d8ffdb056a99866b5f0a478", "bytes": 3090839273, "hf_cache": "default"},
+
+    {"id": "whisper_small", "group": "check", "role": "asr", "rank": 2, "name": "faster-whisper small (đang dùng)", "kind": "hf",
+     "license": "MIT", "commercial": true, "vram_gb": 0, "used_by": ["pick_voice.py", "prosody_pick.py"], "manage": true,
+     "repo": "Systran/faster-whisper-small", "rev": "536b0662742c02347bc0e980a01041f333bce120", "bytes": 486212372, "hf_cache": "default"},
+
+    {"id": "owlv2", "group": "check", "role": "detect", "rank": 1, "name": "OWLv2 base ensemble", "kind": "hf",
+     "license": "Apache-2.0", "commercial": true, "vram_gb": 0, "used_by": ["detect_items.py", "fix_label.py"], "manage": true,
+     "repo": "google/owlv2-base-patch16-ensemble", "rev": "cfd3195ba4ea9592eec887ded089f4c08eff231d", "bytes": 621505532, "hf_cache": "default"},
+
+    {"id": "face_yunet_sface", "group": "check", "role": "face", "rank": 1, "name": "YuNet + SFace (so mặt)", "kind": "comfy",
+     "license": "MIT (YuNet), Apache-2.0 (SFace)", "commercial": true, "vram_gb": 0, "used_by": ["check_identity.py"], "manage": true,
+     "files": [
+       {"rel": "face/face_detection_yunet_2023mar.onnx", "bytes": 232589, "url": "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx"},
+       {"rel": "face/face_recognition_sface_2021dec.onnx", "bytes": 38696353, "url": "https://github.com/opencv/opencv_zoo/raw/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx"}
+     ]}
+  ]
+}

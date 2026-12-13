@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-label="UGC Studio — AI-character product review videos, made on your own GPU">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1A1033"/>
+      <stop offset="1" stop-color="#2B1A4A"/>
+    </linearGradient>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#FF4D8D"/>
+      <stop offset="1" stop-color="#FF9A3D"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FF4D8D" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#FF4D8D" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FF9A3D" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#FF9A3D" stop-opacity="0"/>
+    </radialGradient>
+    <style>
+      .t { font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+      .drift { animation: drift 14s ease-in-out infinite alternate; }
+      .drift2 { animation: drift2 18s ease-in-out infinite alternate; }
+      .fade { opacity: 0; animation: fade 1.2s ease-out 0.2s forwards; }
+      .fade2 { opacity: 0; animation: fade 1.2s ease-out 0.6s forwards; }
+      @keyframes drift { from { transform: translate(0, 0); } to { transform: translate(120px, 20px); } }
+      @keyframes drift2 { from { transform: translate(0, 0); } to { transform: translate(-140px, -16px); } }
+      @keyframes fade { to { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) { .drift, .drift2 { animation: none; } .fade, .fade2 { opacity: 1; animation: none; } }
+    </style>
+  </defs>
+  <rect width="1280" height="320" fill="url(#bg)"/>
+  <circle class="drift" cx="250" cy="60" r="260" fill="url(#glow)"/>
+  <circle class="drift2" cx="1080" cy="280" r="280" fill="url(#glow2)"/>
+
+  <!-- 9:16 frames -->
+  <g transform="translate(930 52)">
+    <rect x="0" y="18" width="108" height="192" rx="14" fill="#FFFFFF" fill-opacity="0.06" stroke="#FFFFFF" stroke-opacity="0.18"/>
+    <rect x="124" y="0" width="120" height="214" rx="16" fill="url(#brand)" fill-opacity="0.92"/>
+    <path d="M174 90 L174 124 L203 107 Z" fill="#1A0B12" fill-opacity="0.85"/>
+    <text class="t" x="184" y="186" text-anchor="middle" font-size="16" font-weight="700" fill="#1A0B12" fill-opacity="0.8">9:16</text>
+    <rect x="260" y="18" width="108" height="192" rx="14" fill="#FFFFFF" fill-opacity="0.06" stroke="#FFFFFF" stroke-opacity="0.18"/>
+  </g>
+
+  <g class="fade">
+    <rect x="96" y="96" width="56" height="56" rx="14" fill="url(#brand)"/>
+    <text class="t" x="124" y="135" text-anchor="middle" font-size="30" font-weight="800" fill="#1A0B12">U</text>
+    <text class="t" x="172" y="141" font-size="58" font-weight="800" fill="#FFFFFF">UGC Studio</text>
+  </g>
+  <g class="fade2">
+    <text class="t" x="98" y="200" font-size="26" font-weight="600" fill="#FFFFFF" fill-opacity="0.92">AI-character product review videos, made on your own GPU</text>
+    <text class="t" x="98" y="240" font-size="19" fill="#FFFFFF" fill-opacity="0.62">Product photos → script → keyframes → lip-synced video → voice → 9:16 MP4</text>
+  </g>
+</svg>

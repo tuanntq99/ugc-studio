@@ -1,0 +1,25 @@
+.venv/
+logs/
+tmp/
+__pycache__/
+*.pyc
+.pytest_cache/
+settings.json
+
+# bản build exe (packaging\build.ps1)
+dist/
+build/
+
+# log tam
+.deja/
+.node-*.log
+.pytest-*.log
+claude_key.dpapi
+claude_key.dpapi.tmp
+
+# chỉ giữ ở máy, không đưa lên repo công khai
+docs/
+tests/
+spikes/
+CLAUDE.md
+node_modules/

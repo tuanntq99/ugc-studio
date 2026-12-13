@@ -1,0 +1,10 @@
+# venv OCR (ocr_check.py, chạy bằng UGC_OCR_PY). Freeze của venv OCR hiện có (uv pip freeze), bỏ pip/setuptools.
+# Venv gốc dùng include-system-site-packages: torch (2.15.0+cpu), numpy, opencv, Pillow lấy từ Python hệ thống.
+# Khi dựng venv mới, cần thêm torch bản CPU và numpy/opencv-python-headless/pillow (xem requirements-pipeline.txt).
+easyocr==1.7.2
+imageio==2.38.2
+lazy-loader==0.6
+ninja==1.13.2
+python-bidi==0.6.12
+scikit-image==0.26.0
+tifffile==2026.3.3
