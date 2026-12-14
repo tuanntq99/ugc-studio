@@ -1438,7 +1438,11 @@ class Api:
     # ---- policy ----
     @staticmethod
     def _policy_file() -> Path:
-        return paths.DATA_ROOT / policy.POLICY_REL
+        """File policy người dùng đặt ở DATA_ROOT nếu có; không thì bản mặc định đóng gói kèm app."""
+        user = paths.DATA_ROOT / policy.POLICY_REL
+        if user.is_file():
+            return user
+        return Path(paths.RES_ROOT) / "ugc_studio" / "policies" / Path(policy.POLICY_REL).name
 
     def _policy_label(self, vdir: Path) -> str | None:
         """unchecked|fail|pass; None khi không chọn kiểm TikTok, hoặc chưa có policy.json và chưa có mp4. Chỉ đọc."""
