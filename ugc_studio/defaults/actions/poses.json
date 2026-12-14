@@ -1,0 +1,35 @@
+{
+ "note": "Tư thế khung đầu, dùng chung cho mọi nhân vật / bối cảnh / sản phẩm. product=true: cần sản phẩm, ảnh lưu ở chars/<nhân vật>/keyframes/<bối cảnh>/<sản phẩm>/<tư thế>.png; product=false: dùng chung mọi sản phẩm, lưu ở chars/<nhân vật>/keyframes/<bối cảnh>/<tư thế>.png. 'video' là mô tả tư thế đưa vào prompt Wan ({product} = product.look). 'compose' là câu tư thế cho Qwen ghép ảnh (scripts/gen_keyframes.py). Chỗ giữ: {Sub}/{sub} đại từ chủ ngữ, {pos} sở hữu (char.json identity.pronouns); {item} danh từ sản phẩm (sku.noun); {spot}, {surface} lấy từ location.compose.",
+ "poses": {
+  "vanity_hold_bottle": {
+   "product": true,
+   "video": "holds an {product} near {pos} face with the label to the camera",
+   "compose": "{Sub} sits at {spot} in that room and holds ONE {item} in one hand beside {pos} face, label facing the camera, five fingers wrapped naturally around the {item}. {Sub} looks into the camera with a soft closed-mouth smile. Medium close-up from the waist up, front-camera selfie framing, handheld iPhone photo."
+  },
+  "closeup_cheek": {
+   "product": true,
+   "video": "in a close-up selfie, holds an {product} beside {pos} cheek",
+   "compose": "Close-up selfie in that room: {sub} holds ONE {item} right beside {pos} cheek with the label facing the camera, five natural fingers around the {item}. Soft closed-mouth smile, looking into the camera. Face and {item} fill most of the frame, front-camera selfie, handheld iPhone photo."
+  },
+  "table_hands": {
+   "product": true,
+   "video": "sits at the table with both hands resting on it, an {product} standing on the table beside {pos}",
+   "compose": "{Sub} sits at {spot} in that room facing the camera with both hands resting relaxed and flat on {surface}, hands empty; ONE {item} stands upright on its own on {surface} a little to the side of {pos} hands, not touching them, label facing the camera. Soft closed-mouth smile, looking into the camera. Medium shot from the waist up, phone propped on the table."
+  },
+  "angle_side": {
+   "product": true,
+   "video": "seen in a slight three-quarter view, holds an {product} in one hand",
+   "compose": "{Sub} sits at {spot} in that room, body turned in a slight three-quarter view, holding ONE {item} in one hand at chest height with the label toward the camera, five natural fingers. {Sub} turns {pos} face to the camera with a soft closed-mouth smile. Medium close-up, handheld iPhone photo."
+  },
+  "both_hands": {
+   "product": true,
+   "video": "holds an {product} out toward the camera at chest height",
+   "compose": "{Sub} sits at {spot} in that room and holds ONE {item} out toward the camera at chest height with both hands, label facing the camera, all fingers natural. Soft closed-mouth smile, looking into the camera. Medium close-up from the waist up, front-camera selfie framing."
+  },
+  "free": {
+   "product": false,
+   "video": "sits at {spot} facing the camera with empty hands, nothing in {pos} hands",
+   "compose": "{Sub} sits at {spot} in that room facing the camera with empty relaxed hands, nothing in {pos} hands and no products anywhere in view. Soft closed-mouth smile, looking into the camera. Close selfie framing from the chest up taken at arm's length, {pos} head and shoulders fill the upper half of the frame, front-camera selfie, handheld iPhone photo."
+  }
+ }
+}

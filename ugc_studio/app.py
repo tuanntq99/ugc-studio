@@ -31,6 +31,13 @@ def main() -> None:
         return
     setup_logging()
     log.info("khởi động (exe=%s) APP_ROOT=%s", paths.FROZEN, paths.APP_ROOT)
+    try:
+        from . import defaults
+        added = defaults.seed()
+        if added:
+            log.info("chép dữ liệu mặc định vào %s: %s", paths.DATA_ROOT, ", ".join(added))
+    except Exception:
+        log.exception("không chép được dữ liệu mặc định")
     api = Api()
     window = webview.create_window("UGC Studio", str(UI), js_api=api, width=1280, height=800,
                                    min_size=(1280, 720))

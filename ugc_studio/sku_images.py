@@ -2,6 +2,7 @@
 import json
 import os
 import subprocess
+import threading
 import uuid
 from pathlib import Path
 
@@ -13,6 +14,8 @@ MAX_FILES = 10
 MAX_BYTES = 20 * 1024 * 1024
 MIN_SIDE = 600
 _EXT = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
+DETECT_TIMEOUT_S = 300            # lần đầu nạp OWLv2 từ ổ cứng có thể quá 60 s
+_detect_lock = threading.Lock()   # mỗi lần một tiến trình: chạy chồng nhau thì hết RAM (MemoryError)
 
 
 def _check(p: Path) -> tuple[str | None, str | None]:
@@ -74,8 +77,9 @@ def prepare_inputs(paths_: list[Path]) -> list[Path]:
 def detect(image: Path, *, runner=subprocess.run) -> list[dict]:
     cmd = [str(paths.COMFY_PY), str(paths.SCRIPTS / "detect_items.py"), "--image", str(image)]
     env = {**os.environ, "HF_HUB_OFFLINE": "1"}
-    r = runner(cmd, capture_output=True, text=True, encoding="utf-8", timeout=60, env=env,
-               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    with _detect_lock:
+        r = runner(cmd, capture_output=True, text=True, encoding="utf-8", timeout=DETECT_TIMEOUT_S, env=env,
+                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if r.returncode != 0:
         raise RuntimeError("detect_items lỗi: " + (r.stderr or "")[-500:])
     return json.loads(r.stdout)
