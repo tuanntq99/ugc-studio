@@ -1,0 +1,81 @@
+{
+  "id": "skn-22s-01",
+  "char": "linh",
+  "product": "sac-ngoc-khang",
+  "location": "vanity",
+  "fps": 25,
+  "size": [
+    720,
+    1280
+  ],
+  "overlays": [],
+  "shots": [
+    {
+      "id": "s1",
+      "type": "talk",
+      "dur": 3.2,
+      "keyframe": "closeup_cheek",
+      "line": "Da sạm, xỉn màu? Chị em xem cái này nè!",
+      "note": "Hook: nhướng mày, nghiêng người về camera",
+      "direction": "She opens with raised eyebrows and a curious look, leaning toward the camera.",
+      "mood": "hoi"
+    },
+    {
+      "id": "s2",
+      "type": "action",
+      "dur": 2.8,
+      "keyframe": "vanity_hold_bottle",
+      "action": "raise",
+      "vo": "Đây là Sắc Ngọc Khang, viên uống thảo mộc.",
+      "mood": "haohung"
+    },
+    {
+      "id": "s3",
+      "type": "insert",
+      "dur": 2.5,
+      "ref": "label_closeup",
+      "move": "zoom_in",
+      "vo": "Hỗ trợ làm đẹp da, hạn chế sạm nám.",
+      "mood": "nhonhe"
+    },
+    {
+      "id": "s4",
+      "type": "talk",
+      "dur": 3.2,
+      "keyframe": "table_hands",
+      "line": "Một hộp có tận một trăm hai mươi viên lận nha.",
+      "direction": "She explains warmly, gesturing with one hand toward the bottle on the table.",
+      "mood": "haohung"
+    },
+    {
+      "id": "s5",
+      "type": "action",
+      "dur": 3.3,
+      "keyframe": "angle_side",
+      "action": "open",
+      "vo": "Lọ nhỏ gọn, mang theo đi làm cũng tiện.",
+      "mood": "nhonhe"
+    },
+    {
+      "id": "s6",
+      "type": "library",
+      "dur": 3.5,
+      "keyframe": "vanity_hold_bottle",
+      "action": "cheek_smile",
+      "vo": "Mua bây giờ còn được tặng kèm sữa dưỡng thể nữa.",
+      "verify_promo": true,
+      "mood": "haohung"
+    },
+    {
+      "id": "s7",
+      "type": "talk",
+      "dur": 3.2,
+      "keyframe": "both_hands",
+      "line": "Bấm giỏ hàng góc trái để xem ngay nha!",
+      "note": "CTA: cười, chỉ tay xuống góc trái",
+      "direction": "She smiles brightly and points down toward the lower left corner of the screen at the end.",
+      "mood": "chot"
+    }
+  ],
+  "pace": "sat"
+}

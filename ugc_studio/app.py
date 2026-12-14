@@ -20,6 +20,14 @@ def setup_logging() -> None:
     root.addHandler(h)
 
 
+def export_pipeline_env() -> None:
+    """Script trong pipeline/ đôi khi được import ngay trong app (assets.poses ở bước Hướng kể). cfg.data_root()
+    chỉ đọc UGC_DATA_ROOT; thiếu thì đoán theo chỗ đặt file, mà ở exe đó là thư mục giải nén tạm. Đặt cho chính
+    tiến trình app (tiến trình con vẫn nhận qua render.pipeline_env)."""
+    import os
+    os.environ["UGC_DATA_ROOT"] = str(paths.DATA_ROOT)
+
+
 def main() -> None:
     import webview
     from .api import Api
@@ -32,6 +40,7 @@ def main() -> None:
             "UGC Studio", 0x10)
         return
     setup_logging()
+    export_pipeline_env()
     log.info("khởi động %s (exe=%s) APP_ROOT=%s", __version__, paths.FROZEN, paths.APP_ROOT)
     try:
         from . import defaults
