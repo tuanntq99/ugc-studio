@@ -26,7 +26,7 @@ from PIL import Image
 from . import doctor as doctor_mod
 from . import comfy, hw, intake, keystore, paths, policy, render, schemas, script, sku_images, store, voices
 from . import models as models_mod
-from . import install_cfg, setup_detect, setup_runner
+from . import install_cfg, setup_detect, setup_runner, updater
 from .claude_bridge import MESSAGES, BridgeError, BridgeResult, run_json
 from .validate import check_shots
 from .jobs import JobError, JobRunner
@@ -1108,6 +1108,48 @@ class Api:
     def cancel_all_renders(self):
         render.RUNNER.cancel_all()
         return {"ok": True}
+
+    # ---- phiên bản và cập nhật ----
+    @_safe
+    def app_version(self):
+        """can_update: chỉ exe phát hành chạy ngoài repo mới tự thay được chính nó."""
+        return {"version": updater.VERSION, "can_update": bool(paths.FROZEN and paths.STANDALONE)}
+
+    @_safe
+    def update_check(self):
+        try:
+            return updater.check()
+        except updater.UpdateError as e:
+            raise ApiError("update", str(e))
+
+    @_safe
+    def update_install(self):
+        """Tải + kiểm SHA-256 + thay exe, rồi mở bản mới và đóng cửa sổ này."""
+        if not (paths.FROZEN and paths.STANDALONE):
+            raise ApiError("update", "Chạy từ mã nguồn: cập nhật bằng git pull.")
+        if render.RUNNER.active() or self._voice_busy():
+            raise ApiError("busy", "Đang render hoặc xử lý giọng. Chờ xong rồi cập nhật.")
+        exe = Path(sys.executable)
+        try:
+            r = updater.install(exe)
+        except updater.UpdateError as e:
+            raise ApiError("update", str(e))
+        log.info("đã cập nhật lên %s, mở lại app", r["version"])
+        threading.Thread(target=self._relaunch, args=(exe,), daemon=True).start()
+        return {"ok": True, "version": r["version"]}
+
+    @staticmethod
+    def _relaunch(exe: Path):
+        import subprocess
+        time.sleep(1.0)   # để lời gọi API kịp trả về giao diện
+        # exe một file mở exe một file khác: bỏ biến của PyInstaller để bản mới tự giải nén riêng
+        env = {k: v for k, v in os.environ.items() if not k.startswith("_PYI_") and k != "_MEIPASS2"}
+        env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+        flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        subprocess.Popen([str(exe)], cwd=str(exe.parent), env=env, creationflags=flags, close_fds=True)
+        import webview
+        for w in list(webview.windows):
+            w.destroy()
 
     # ---- giọng (Đợt 6a) ----
     @staticmethod

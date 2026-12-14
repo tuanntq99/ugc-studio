@@ -20,6 +20,13 @@ jobs:
       - name: Cài thư viện Python
         run: python -m pip install --upgrade pip -r requirements.txt pyinstaller
 
+      - name: Ghi số phiên bản từ tag
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart("v")
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Tag $v không đúng dạng vX.Y.Z" }
+          "# Ghi lúc build bản phát hành.`n__version__ = `"$v`"" | Out-File -Encoding utf8NoBOM ugc_studio/_version.py
+
       - name: Build exe một file
         run: python -m PyInstaller --noconfirm --clean --distpath dist --workpath build packaging/ugc-studio.spec
 

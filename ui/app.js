@@ -12,6 +12,7 @@ import * as setup from "./screens/setup.js";
 import { bodies } from "./screens/wizard_bodies.js";
 import { lightView, hintLine } from "./lib/comfyfmt.js";
 import { ask } from "./lib/dialog.js";
+import { versionLabel } from "./lib/updatefmt.js";
 
 export { esc };
 
@@ -96,6 +97,7 @@ function shell(route) {
     <button type="button" class="nav comfy" id="comfy-light" aria-haspopup="dialog">${lightHtml()}</button>
     ${nav("doctor", cur, "chip", "Kiểm tra máy", badge).replace('class="nav"', 'class="nav doctor"')}
     ${nav("settings", cur, "gear", "Cài đặt")}
+    ${ctx.version ? `<p class="faint" id="app-ver" style="margin:0;padding:0 12px">Phiên bản ${esc(versionLabel(ctx.version.version))}</p>` : ""}
   </nav>
   <main class="main" id="main" tabindex="-1"></main>`;
   document.getElementById("comfy-light").addEventListener("click", openComfy);
@@ -249,6 +251,7 @@ async function refreshDoctorBadge() {
   ctx.api = await getApi();
   const s = await ctx.api.get_settings();
   if (s && !s.error) ctx.applyTheme(s.theme);
+  try { const v = await ctx.api.app_version(); ctx.version = v && !v.error ? v : null; } catch (_) { ctx.version = null; }
   await refreshDoctorBadge();
   // Lần đầu mở (không có hash): thiếu thành phần hoặc cài dở thì vào #setup; không thì giữ cách cũ (#doctor một lần)
   if (!location.hash) {

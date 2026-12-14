@@ -2,6 +2,7 @@ import { esc } from "../esc.js";
 import { fmtNum } from "../format.js";
 import { h, copyText } from "../lib/dom.js";
 import { authLine, keyInputError } from "../lib/claudefmt.js";
+import { versionLabel, updateView } from "../lib/updatefmt.js";
 
 const PRE_STYLE = "margin:0;padding:12px;border-radius:12px;background:var(--code);max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere";
 const WARN_DEFAULT = "Thư mục model chưa nằm trong extra_model_paths.yaml của ComfyUI nên ComfyUI sẽ không thấy model. Thêm đoạn sau vào file đó rồi khởi động lại ComfyUI.";
@@ -46,9 +47,30 @@ export async function render(ctx, el) {
       <p class="faint">Số nguyên 1–240, tự tắt phải lớn hơn tự dỡ. Áp dụng từ lần ComfyUI bật sau.</p></section>
     <section class="card col" aria-labelledby="ke-h"><h2 id="ke-h">Thông báo &amp; phím tắt</h2>
       <p class="muted">Ctrl+N video mới · Ctrl+S lưu · Ctrl+Enter bước tiếp · Esc đóng hộp thoại</p></section>
+    <section class="card col" aria-labelledby="up-h"><h2 id="up-h">Phiên bản</h2>
+      <p class="muted">Đang dùng <b id="up-cur">${esc(versionLabel(ctx.version && ctx.version.version) || "?")}</b>.</p>
+      <div class="row wrap" style="gap:8px"><button type="button" class="btn-ghost" id="up-check">Kiểm tra cập nhật</button><button type="button" class="btn" id="up-install" hidden>Cập nhật ngay</button></div>
+      <p id="up-msg" class="muted" aria-live="polite"></p>
+      <p class="faint">Cập nhật tải bản mới từ trang phát hành của repo trên GitHub, kiểm mã SHA-256 rồi thay file exe và mở lại app. Dữ liệu, cài đặt và model giữ nguyên.</p></section>
     <section class="card col" aria-labelledby="ab-h"><h2 id="ab-h">Giới thiệu</h2>
       <p class="muted">UGC Studio, bản đợt 1. Ghi công: LumReels (MIT), viet-nhu-nguoi (MIT), humanizer (MIT). Font Be Vietnam Pro và Nunito theo giấy phép SIL OFL. Giấy phép từng model xem ở màn Kiểm tra máy.</p></section>
   </div>`;
+  const upMsg = el.querySelector("#up-msg"), upBtn = el.querySelector("#up-install"), upChk = el.querySelector("#up-check");
+  const canUpdate = !!(ctx.version && ctx.version.can_update);
+  upChk.addEventListener("click", async () => {
+    upChk.disabled = true; upBtn.hidden = true; upMsg.className = "muted"; upMsg.textContent = "Đang hỏi GitHub...";
+    try {
+      const v = updateView(await ctx.api.update_check(), canUpdate);
+      upMsg.className = v.error ? "err" : "muted"; upMsg.textContent = v.text; upBtn.hidden = !v.canInstall;
+    } finally { upChk.disabled = false; }
+  });
+  upBtn.addEventListener("click", async () => {
+    upBtn.disabled = upChk.disabled = true; upMsg.className = "muted";
+    upMsg.textContent = "Đang tải và kiểm bản mới... App sẽ tự đóng rồi mở lại.";
+    const r = await ctx.api.update_install();
+    if (r && r.error) { upMsg.className = "err"; upMsg.textContent = r.error.message; upBtn.disabled = upChk.disabled = false; return; }
+    upMsg.textContent = `Đã cài v${r.version}. Đang mở lại app...`;
+  });
   const msg = el.querySelector("#msg");
   const show = (text) => { msg.innerHTML = text ? `<div class="alert" role="alert"></div>` : ""; if (text) msg.firstChild.textContent = text; };
   el.querySelectorAll('input[name="theme"]').forEach((r) => r.addEventListener("change", async () => {

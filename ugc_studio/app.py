@@ -2,8 +2,10 @@
 import logging
 import time
 from logging.handlers import RotatingFileHandler
+from pathlib import Path
 
 from . import paths
+from ._version import __version__
 
 log = logging.getLogger("ugc_studio.app")
 UI = paths.RES_ROOT / "ui" / "index.html"
@@ -30,7 +32,7 @@ def main() -> None:
             "UGC Studio", 0x10)
         return
     setup_logging()
-    log.info("khởi động (exe=%s) APP_ROOT=%s", paths.FROZEN, paths.APP_ROOT)
+    log.info("khởi động %s (exe=%s) APP_ROOT=%s", __version__, paths.FROZEN, paths.APP_ROOT)
     try:
         from . import defaults
         added = defaults.seed()
@@ -38,6 +40,18 @@ def main() -> None:
             log.info("chép dữ liệu mặc định vào %s: %s", paths.DATA_ROOT, ", ".join(added))
     except Exception:
         log.exception("không chép được dữ liệu mặc định")
+    if paths.FROZEN:
+        import sys
+        import threading
+        from . import updater
+
+        def _cleanup():   # bản cũ có thể còn chạy vài giây sau khi mở bản mới
+            for _ in range(30):
+                updater.cleanup_old(sys.executable)
+                if not Path(sys.executable + ".old").exists():
+                    return
+                time.sleep(1)
+        threading.Thread(target=_cleanup, daemon=True).start()
     api = Api()
     window = webview.create_window("UGC Studio", str(UI), js_api=api, width=1280, height=800,
                                    min_size=(1280, 720))
