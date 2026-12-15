@@ -256,37 +256,46 @@ def script_items(shots: dict, product: dict, caption: str | None, product_poses:
     else:
         items.append(_item("S2", "ok", "Policy: kêu gọi mua nằm sau phần giới thiệu."))
 
-    # S3
-    real = [s for s in sl if s.get("type") == "insert" and s.get("ref") in refs]
-    if not refs:
-        items.append(_item("S3", "error", "Policy: sản phẩm chưa có ảnh thật để cận cảnh (S3).",
-                           hint="Thêm ảnh cận nhãn thật vào sản phẩm rồi dùng cảnh insert."))
-    elif not real:
-        items.append(_item("S3", "error", "Policy: kịch bản chưa có cảnh cận ảnh thật của sản phẩm (S3).",
-                           hint="Thêm cảnh insert dùng ảnh cận nhãn thật."))
-    else:
-        items.append(_item("S3", "ok", f"Policy: có {len(real)} cảnh cận ảnh thật."))
-
-    # S4
-    ins = sum(float(s.get("dur") or 0) for s in sl if s.get("type") == "insert")
-    total = sum(float(s.get("dur") or 0) for s in sl)
-    if ins + 1e-9 < MIN_INSERT_S:
-        items.append(_item("S4", "error", f"Policy: ảnh sản phẩm thật chỉ {ins:.1f} giây, cần ít nhất {MIN_INSERT_S:.1f} giây (S4).",
-                           hint="Kéo dài hoặc thêm cảnh insert ảnh thật."))
-    elif total and ins < MIN_SHARE * total - 1e-9:
-        items.append(_item("S4", "warn", f"Policy: ảnh thật {ins:.1f}/{total:.1f} giây, dưới một nửa video, F1 có thể không đạt (S4).",
-                           hint="Cảnh nhân vật không tính là thấy rõ sản phẩm; tăng thời lượng cảnh insert."))
-    else:
-        items.append(_item("S4", "ok", f"Policy: ảnh sản phẩm thật {ins:.1f} giây."))
-
-    # S5
     def has_product(s: dict) -> bool:
         if s.get("type") == "insert":
             return True
-        if s.get("keyframe") and product_poses is not None and s["keyframe"] in product_poses:
-            return True
+        kf = s.get("keyframe")
+        if kf:
+            if product_poses is not None:
+                return kf in product_poses
+            return kf != "free"
         return s.get("type") == "library" and product_poses is None
 
+    def _has_real_ref(p: dict) -> bool:
+        ms = main_sku(p)
+        if ms and (p.get("skus", {}).get(ms) or {}).get("ref"):
+            return True
+        return bool(refs)
+
+    # S3
+    prod_shots = [s for s in sl if has_product(s) and (s.get("type") != "insert" or s.get("ref") in refs)]
+    if not _has_real_ref(product):
+        items.append(_item("S3", "error", "Policy: sản phẩm chưa có ảnh thật để đối chiếu (S3).",
+                           hint="Thêm ảnh SKU thật vào sản phẩm."))
+    elif not prod_shots:
+        items.append(_item("S3", "error", "Policy: kịch bản chưa có cảnh hiển thị sản phẩm (S3).",
+                           hint="Chọn tư thế nhân vật cầm sản phẩm ở ít nhất một cảnh."))
+    else:
+        items.append(_item("S3", "ok", f"Policy: có {len(prod_shots)} cảnh hiển thị sản phẩm."))
+
+    # S4
+    prod_s = sum(float(s.get("dur") or 0) for s in sl if has_product(s))
+    total = sum(float(s.get("dur") or 0) for s in sl)
+    if prod_s + 1e-9 < MIN_INSERT_S:
+        items.append(_item("S4", "error", f"Policy: sản phẩm chỉ xuất hiện {prod_s:.1f} giây, cần ít nhất {MIN_INSERT_S:.1f} giây (S4).",
+                           hint="Tăng thời lượng hoặc thêm cảnh nhân vật cầm sản phẩm."))
+    elif total and prod_s < MIN_SHARE * total - 1e-9:
+        items.append(_item("S4", "warn", f"Policy: sản phẩm xuất hiện {prod_s:.1f}/{total:.1f} giây, dưới một nửa video, F1 có thể không đạt (S4).",
+                           hint="Dùng thêm tư thế nhân vật cầm sản phẩm để sản phẩm xuất hiện trên nửa video."))
+    else:
+        items.append(_item("S4", "ok", f"Policy: sản phẩm xuất hiện {prod_s:.1f} giây."))
+
+    # S5
     kinds = {(s.get("type"), s.get("keyframe") or s.get("ref")) for s in sl if has_product(s)}
     if len(kinds) >= 2:
         items.append(_item("S5", "ok", f"Policy: sản phẩm xuất hiện ở {len(kinds)} góc khác nhau."))
@@ -367,7 +376,7 @@ def frame_items(result: dict, timeline: list[dict], frames_rel: dict, has_refs: 
         wrong = [s["id"] for s in timeline if got.get(s["id"], {}).get("label_match") == "sai"]
         for sid in wrong:
             items.append(_item("F2", "error", f"Cảnh {sid}: sai mẫu hoặc nhãn so với ảnh thật. {got[sid].get('reason', '')}".strip(),
-                               shot=sid, frame=frame_of(sid), hint=f"Đổi cảnh {sid} sang ảnh thật (insert), hoặc chọn tư thế không cầm sản phẩm."))
+                               shot=sid, frame=frame_of(sid), hint=f"Tạo lại khung đầu cho cảnh {sid} hoặc đổi sang tư thế khác rõ sản phẩm hơn."))
         if not wrong:
             items.append(_item("F2", "ok", "Nhãn khớp ảnh thật ở mọi cảnh được soi."))
 
@@ -379,7 +388,7 @@ def frame_items(result: dict, timeline: list[dict], frames_rel: dict, has_refs: 
                             shot=s["id"], frame=frame_of(s["id"])))
     if not any(seen(s["id"]) and got[s["id"]].get("label_match") == "khop" for s in timeline):
         f3.append(_item("F3", "error", "Không cảnh nào có nhãn khớp ảnh thật, không chứng minh được đúng mẫu (F3).",
-                        hint="Thêm cảnh insert cận nhãn thật."))
+                        hint="Tạo lại khung đầu hoặc chọn góc cầm sản phẩm thấy rõ nhãn hơn."))
     items += f3 or [_item("F3", "ok", "Có cảnh đọc được nhãn.")]
 
     other = [s["id"] for s in timeline if got.get(s["id"], {}).get("other_products")]

@@ -1,5 +1,6 @@
 import { esc } from "../esc.js";
 import { ico } from "../icons.js";
+import { loadImage } from "../lib/img.js";
 
 export async function render(ctx, el) {
   const r = await ctx.api.list_products();
@@ -19,6 +20,7 @@ export async function render(ctx, el) {
     <div id="list"></div></div>`;
 
   const list = el.querySelector("#list");
+  const openDetail = (id) => ctx.go(`#products/${encodeURIComponent(id)}`);
   const draw = () => {
     const q = el.querySelector("#q").value.trim().toLowerCase();
     const cat = el.querySelector("#cat").value;
@@ -31,13 +33,28 @@ export async function render(ctx, el) {
     if (!shown.length) { list.innerHTML = '<p class="muted" role="status">Không có sản phẩm khớp bộ lọc.</p>'; return; }
     list.innerHTML = `<div class="grid">${shown.map((x) => `
       <article class="card col">
-        <div class="slot sq" aria-hidden="true">${esc((x.name || "?").trim().charAt(0).toUpperCase())}</div>
-        <h3 style="overflow-wrap:anywhere">${esc(x.name)}</h3>
+        <div class="slot sq" data-thumb="${esc(x.id)}" style="overflow:hidden;cursor:pointer" aria-hidden="true">${esc((x.name || "?").trim().charAt(0).toUpperCase())}</div>
+        <h3 style="overflow-wrap:anywhere;cursor:pointer" data-open="${esc(x.id)}">${esc(x.name)}</h3>
         <div class="row wrap"><span class="muted">${esc(x.category || "Chưa có ngành")}</span><span class="chip">${counts[x.id] || 0} video</span></div>
-        <div class="row"><button type="button" class="btn-sm grow" data-edit="${esc(x.id)}">Sửa</button><button type="button" class="btn-sm grow" data-new="${esc(x.id)}">Video mới</button></div>
+        <div class="row"><button type="button" class="btn-sm grow" data-edit="${esc(x.id)}">Xem / Sửa</button><button type="button" class="btn-sm grow" data-new="${esc(x.id)}">Video mới</button></div>
       </article>`).join("")}</div>`;
     list.querySelectorAll("[data-new]").forEach((b) => b.addEventListener("click", () => { ctx.resetWizard({ product: b.dataset.new, step1Done: true }); ctx.go("#new/3a"); }));
-    list.querySelectorAll("[data-edit]").forEach((b) => b.addEventListener("click", () => { ctx.resetWizard({ product: b.dataset.edit, step1Done: true }); ctx.go("#new/2"); }));
+    list.querySelectorAll("[data-edit]").forEach((b) => b.addEventListener("click", () => openDetail(b.dataset.edit)));
+    list.querySelectorAll("[data-open]").forEach((h) => h.addEventListener("click", () => openDetail(h.dataset.open)));
+    list.querySelectorAll("[data-thumb]").forEach((slot) => {
+      const p = shown.find((x) => x.id === slot.dataset.thumb);
+      slot.addEventListener("click", () => openDetail(slot.dataset.thumb));
+      if (!p || !p.thumb) return;
+      loadImage(ctx.api, p.thumb, "data").then((im) => {
+        if (!slot.isConnected || !im || !im.data_url) return;
+        slot.textContent = "";
+        const img = document.createElement("img");
+        img.src = im.data_url;
+        img.alt = "";
+        img.style.cssText = "width:100%;height:100%;object-fit:contain;display:block";
+        slot.append(img);
+      });
+    });
   };
   const add = () => { ctx.resetWizard(); ctx.go("#new/1"); };
   el.querySelector("#add").addEventListener("click", add);

@@ -62,6 +62,11 @@ export function nextStep(step, state) {
 export function parseHash(hash) {
   const m = String(hash || "").replace(/^#/, "").split("/");
   const route = ROUTES.includes(m[0]) ? m[0] : "home";
+  if (route === "products" && m[1]) {
+    let id = m[1];
+    try { id = decodeURIComponent(m[1]); } catch (_) { /* giữ nguyên nếu không giải mã được */ }
+    return { route, step: null, id };
+  }
   if (route !== "new") return { route, step: null };
   return { route, step: STEPS.includes(m[1]) ? m[1] : "1" };
 }

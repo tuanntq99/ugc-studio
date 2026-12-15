@@ -4,6 +4,7 @@ import { canEnter, nextStep, parseHash, stepDone, themeAttr, STEPS } from "./rou
 import { poll as pollJob } from "./poll.js";
 import * as home from "./screens/home.js";
 import * as products from "./screens/products.js";
+import * as productDetail from "./screens/product_detail.js";
 import * as videos from "./screens/videos.js";
 import * as settings from "./screens/settings.js";
 import * as doctor from "./screens/doctor.js";
@@ -209,12 +210,13 @@ function wizardFrame(main, step) {
 }
 
 async function route() {
-  const { route: r, step } = parseHash(location.hash);
+  const { route: r, step, id } = parseHash(location.hash);
   closeDialog();
   if (r === "new" && !canEnter(step, state)) { ctx.go("#new/1"); return; }
   const main = shell(r);
   window.scrollTo(0, 0);
   if (r === "new") { wizardFrame(main, step); return; }
+  if (r === "products" && id) { await productDetail.render(ctx, main, id); return; }
   const screens = { home, products, videos, settings, doctor, chars, setup };
   if (screens[r]) { await screens[r].render(ctx, main); return; }
   const page = document.createElement("div");

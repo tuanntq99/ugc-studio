@@ -27,7 +27,7 @@ from . import doctor as doctor_mod
 from . import comfy, hw, intake, keystore, paths, policy, render, schemas, script, sku_images, store, voices
 from . import models as models_mod
 from . import install_cfg, setup_detect, setup_runner, updater
-from .claude_bridge import MESSAGES, BridgeError, BridgeResult, run_json
+from .claude_bridge import MESSAGES, BridgeError, BridgeResult, redact, run_json
 from .validate import check_shots
 from .jobs import JobError, JobRunner
 
@@ -118,10 +118,10 @@ def _err_kind(error: str | None) -> str:
 
 
 def _bridge_result(r):
-    """Bridge không ok -> BridgeError(kind); chi tiết thô chỉ vào log (đã cắt ngắn)."""
+    """Bridge không ok -> BridgeError(kind, detail); chi tiết thô chỉ vào log (đã che key)."""
     if not r.ok:
-        log.warning("claude lỗi kind=%s detail=%s", r.kind, (r.error or "")[:300])
-        raise BridgeError(r.kind)
+        log.warning("claude lỗi kind=%s detail=%s", r.kind, redact((r.error or "")[:500]))
+        raise BridgeError(r.kind, detail=r.error)
     return r.data
 
 
@@ -270,9 +270,89 @@ class Api:
                 d = json.loads(f.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
+            thumb = None
+            skus = d.get("skus") or {}
+            first = next(iter(skus.values()), None) if isinstance(skus, dict) else None
+            if isinstance(first, dict):
+                for k in ("compose_ref", "ref"):
+                    rel = first.get(k)
+                    if rel and (paths.DATA_ROOT / rel).is_file():
+                        thumb = rel
+                        break
             out.append({"id": f.parent.name, "name": d.get("name", f.parent.name), "category": d.get("category"),
+                        "can_stand": bool(d.get("can_stand", True)), "thumb": thumb,
                         "path": _rel(f, paths.DATA_ROOT)})
         return {"products": out}
+
+    @_safe
+    def get_product(self, pid):
+        pid = _slug(pid)
+        d = self._product(pid)
+        base = paths.DATA_ROOT / "products" / pid
+        sku_meta = {}
+        for sku, info in (d.get("skus") or {}).items():
+            info = info or {}
+            raw_p = base / "refs" / "_raw" / f"{sku}.png"
+            ref_rel = info.get("ref")
+            comp_rel = info.get("compose_ref")
+            sku_meta[sku] = {
+                "has_raw": raw_p.is_file(),
+                "ref_exists": bool(ref_rel and (paths.DATA_ROOT / ref_rel).is_file()),
+                "compose_exists": bool(comp_rel and (paths.DATA_ROOT / comp_rel).is_file()),
+                "bg_cleaned": bool(info.get("bg_cleaned", False)),
+            }
+        return {"id": pid, "product": d, "sku_meta": sku_meta}
+
+    @_safe
+    def update_product(self, pid, patch):
+        pid = _slug(pid)
+        if not isinstance(patch, dict):
+            raise ApiError("invalid", "Dữ liệu sản phẩm không hợp lệ")
+        d = self._product(pid)
+        if "name" in patch:
+            name = str(patch["name"] or "").strip()
+            if not name:
+                raise ApiError("invalid", "Tên sản phẩm không được để trống")
+            d["name"] = name
+        if "category" in patch:
+            d["category"] = str(patch["category"] or "").strip()
+        if "look" in patch:
+            d["look"] = str(patch["look"] or "").strip()
+        if "can_stand" in patch:
+            d["can_stand"] = bool(patch["can_stand"])
+        if "facts" in patch:
+            f_val = patch["facts"].get("items", []) if isinstance(patch["facts"], dict) else patch["facts"]
+            if not isinstance(f_val, list):
+                raise ApiError("invalid", "Danh sách facts không hợp lệ")
+            d.setdefault("facts", {"source": "", "items": []})["items"] = [str(x).strip() for x in f_val if str(x).strip()]
+        if "banned_phrases" in patch:
+            if not isinstance(patch["banned_phrases"], list):
+                raise ApiError("invalid", "Danh sách cụm cấm không hợp lệ")
+            d["banned_phrases"] = [str(x).strip() for x in patch["banned_phrases"] if str(x).strip()]
+        if "promo" in patch:
+            p_val = patch["promo"].get("items", []) if isinstance(patch["promo"], dict) else patch["promo"]
+            if not isinstance(p_val, list):
+                raise ApiError("invalid", "Danh sách khuyến mãi không hợp lệ")
+            d.setdefault("promo", {"verify": True, "note": "", "items": []})["items"] = [str(x).strip() for x in p_val if str(x).strip()]
+        if "rules" in patch:
+            if not isinstance(patch["rules"], list):
+                raise ApiError("invalid", "Danh sách quy tắc không hợp lệ")
+            d["rules"] = [str(x).strip() for x in patch["rules"] if str(x).strip()]
+        if "disclaimer" in patch:
+            disc = str(patch["disclaimer"] or "").strip()
+            if disc:
+                d["disclaimer"] = disc
+            else:
+                d.pop("disclaimer", None)
+        if "skus" in patch and isinstance(patch["skus"], dict):
+            cur_skus = d.get("skus") or {}
+            for sku, spatch in patch["skus"].items():
+                if sku in cur_skus and isinstance(spatch, dict):
+                    for k in ("noun", "brand_ocr", "detect", "look"):
+                        if k in spatch:
+                            cur_skus[sku][k] = str(spatch[k] or "").strip()
+        p = store.save_product(pid, d, overwrite=True)
+        return {"ok": True, "product": d, "path": _rel(p, paths.DATA_ROOT)}
 
     @_safe
     def list_videos(self):
@@ -536,20 +616,36 @@ class Api:
         return {"token": tok, "name": Path(str(name or "ảnh")).name}
 
     @_safe
+    def stage_picked(self, token):
+        """Chép một ảnh đã chọn (token từ pick_images/add_image) sang APP_TMP để cắt lại/xem trước."""
+        if token not in self._picked:
+            raise ApiError("invalid", "Ảnh chưa được chọn qua hộp thoại")
+        ok, bad = sku_images.validate_images([self._picked[token]])
+        if not ok:
+            raise ApiError("invalid", bad[0] if bad else "Ảnh không hợp lệ")
+        staged = sku_images.prepare_inputs(ok)
+        self._job_dirs.append(staged[0].parent)
+        return {"image": _rel(staged[0], paths.APP_TMP)}
+
+    def _data_file(self, rel: str) -> Path:
+        base = paths.DATA_ROOT.resolve()
+        try:
+            p = (base / str(rel)).resolve()
+            p.relative_to(base)
+        except (ValueError, OSError):
+            raise ApiError("invalid", "Đường dẫn ảnh không hợp lệ")
+        if not p.is_file():
+            raise ApiError("invalid", "Không tìm thấy ảnh")
+        return p
+
+    @_safe
     def image_data(self, rel, root="tmp"):
         """Xem trước ảnh cho UI. root "tmp" (APP_TMP) hoặc "data" (DATA_ROOT). Thu nhỏ cạnh dài <= 1600 px.
         -> {"data_url", "w", "h"} với w,h là kích thước GỐC."""
         if root == "tmp":
             p = self._tmp(rel)
         elif root == "data":
-            base = paths.DATA_ROOT.resolve()
-            try:
-                p = (base / str(rel)).resolve()
-                p.relative_to(base)
-            except (ValueError, OSError):
-                raise ApiError("invalid", "Đường dẫn ảnh không hợp lệ")
-            if not p.is_file():
-                raise ApiError("invalid", "Không tìm thấy ảnh")
+            p = self._data_file(rel)
         else:
             raise ApiError("invalid", "Đường dẫn ảnh không hợp lệ")
         try:
@@ -635,10 +731,10 @@ class Api:
         return {"boxes": boxes}
 
     @_safe
-    def save_skus(self, pid, skus, overwrite=False):
-        """skus: {sku: {"image": tmp-rel, "box": [x0,y0,x1,y1]}}. Ghi products/<pid>/refs/<sku>.png (cắt) và
-        products/<pid>/<sku>_1x1.png (đệm vuông). Nhớ vào draft["sku_assets"].
-        -> {"ok": true, "skus": {sku: {ref, compose_ref}}} | {"exists": true, "files": [...]}."""
+    def save_skus(self, pid, skus, overwrite=False, clean_bg=True):
+        """skus: {sku: {"image": tmp-rel, "box": [x0,y0,x1,y1]}}. Ghi products/<pid>/refs/<sku>.raw.png,
+        products/<pid>/refs/<sku>.png (đã tách nền nếu clean_bg) và products/<pid>/<sku>_1x1.png (đệm vuông).
+        -> {"ok": true, "skus": {sku: {ref, compose_ref}}, "cleaned": {sku: bool}} | {"exists": true, "files": [...]}."""
         pid = _slug(pid)
         if not isinstance(skus, dict) or not skus:
             raise ApiError("invalid", "Chưa có SKU nào")
@@ -652,30 +748,132 @@ class Api:
         clash += [f"products/{pid}/{s}_1x1.png" for s in plan if (base / f"{s}_1x1.png").exists()]
         if clash and not overwrite:
             return {"exists": True, "files": clash}
-        (base / "refs").mkdir(parents=True, exist_ok=True)
+        (base / "refs" / "_raw").mkdir(parents=True, exist_ok=True)
         assets = {}
+        cleaned_map = {}
         staged = []
         try:
-            self._write_skus(plan, base, assets, staged)
+            self._write_skus(plan, base, assets, staged, clean_bg=bool(clean_bg), cleaned_map=cleaned_map)
         finally:
             for t, _ in staged:
                 t.unlink(missing_ok=True)
-        self.draft["sku_assets"] = {"refs": {}, "skus": assets}
-        return {"ok": True, "skus": assets}
+        self.draft["sku_assets"] = {
+            "refs": {},
+            "skus": {k: {**v, "bg_cleaned": cleaned_map.get(k, False)} for k, v in assets.items()},
+        }
+        return {"ok": True, "skus": assets, "cleaned": cleaned_map}
 
     @staticmethod
-    def _write_skus(plan, base, assets, staged):
+    def _write_skus(plan, base, assets, staged, *, clean_bg=True, cleaned_map=None):
+        (base / "refs" / "_raw").mkdir(parents=True, exist_ok=True)
         for sku, (img, box) in plan.items():
+            raw = base / "refs" / "_raw" / f"{sku}.png"
             ref = base / "refs" / f"{sku}.png"
             comp = base / f"{sku}_1x1.png"
+            raw_t = raw.with_name(raw.name + ".tmp")
             ref_t, comp_t = ref.with_name(ref.name + ".tmp"), comp.with_name(comp.name + ".tmp")
-            staged.extend([(ref_t, ref), (comp_t, comp)])
-            sku_images.crop_sku(img, box, ref_t)
+            staged.extend([(raw_t, raw), (ref_t, ref), (comp_t, comp)])
+            sku_images.crop_sku(img, box, raw_t)
+            if clean_bg:
+                res = sku_images.clean_background(raw_t, ref_t)
+                cleaned = bool(res["cleaned"])
+            else:
+                shutil.copy2(raw_t, ref_t)
+                cleaned = False
             sku_images.pad_square(ref_t, comp_t)
             assets[sku] = {"ref": _rel(ref, paths.DATA_ROOT), "compose_ref": _rel(comp, paths.DATA_ROOT)}
+            if cleaned_map is not None:
+                cleaned_map[sku] = cleaned
         for t, final in list(staged):
             store.backup(final)          # đã có file thì sao lưu .bak trước khi đè
             os.replace(t, final)
+
+    @_safe
+    def toggle_sku_bg(self, pid, sku, clean):
+        pid = _slug(pid)
+        sku = _key(sku, "SKU")
+        base = paths.DATA_ROOT / "products" / pid
+        raw = base / "refs" / "_raw" / f"{sku}.png"
+        ref = base / "refs" / f"{sku}.png"
+        comp = base / f"{sku}_1x1.png"
+        pjson = base / "product.json"
+        prod = self._product(pid) if pjson.is_file() else None
+        if prod is not None and sku not in (prod.get("skus") or {}):
+            raise ApiError("invalid", f"Không tìm thấy SKU {sku}")
+        if not raw.is_file():
+            if ref.is_file():
+                (base / "refs" / "_raw").mkdir(parents=True, exist_ok=True)
+                shutil.copy2(ref, raw)
+            else:
+                raise ApiError("state", "Chưa có ảnh gốc của SKU này")
+        ref_t, comp_t = ref.with_name(ref.name + ".tmp"), comp.with_name(comp.name + ".tmp")
+        try:
+            if bool(clean):
+                res = sku_images.clean_background(raw, ref_t)
+                cleaned = bool(res["cleaned"])
+            else:
+                shutil.copy2(raw, ref_t)
+                cleaned = False
+            sku_images.pad_square(ref_t, comp_t)
+            store.backup(ref); os.replace(ref_t, ref)
+            store.backup(comp); os.replace(comp_t, comp)
+        finally:
+            ref_t.unlink(missing_ok=True)
+            comp_t.unlink(missing_ok=True)
+        ref_rel, comp_rel = _rel(ref, paths.DATA_ROOT), _rel(comp, paths.DATA_ROOT)
+        if prod is not None:
+            prod["skus"][sku]["ref"] = ref_rel
+            prod["skus"][sku]["compose_ref"] = comp_rel
+            prod["skus"][sku]["bg_cleaned"] = cleaned
+            store.save_product(pid, prod, overwrite=True)
+        draft_skus = (self.draft.get("sku_assets") or {}).get("skus") or {}
+        if sku in draft_skus:
+            draft_skus[sku].update(ref=ref_rel, compose_ref=comp_rel, bg_cleaned=cleaned)
+        return {"ok": True, "cleaned": cleaned, "ref": ref_rel, "compose_ref": comp_rel}
+
+    @_safe
+    def recrop_sku(self, pid, sku, image_rel, box, root="tmp", clean_bg=True):
+        pid = _slug(pid)
+        sku = _key(sku, "SKU")
+        if not isinstance(box, list) or len(box) != 4:
+            raise ApiError("invalid", "Khung cắt không hợp lệ")
+        coords = [int(v) for v in box]
+        if coords[2] <= coords[0] or coords[3] <= coords[1]:
+            raise ApiError("invalid", "Kích thước khung cắt không hợp lệ")
+        src = self._tmp(image_rel) if root == "tmp" else (self._data_file(image_rel) if root == "data" else None)
+        if src is None:
+            raise ApiError("invalid", "Nguồn ảnh không hợp lệ")
+        d = self._product(pid)
+        base = paths.DATA_ROOT / "products" / pid
+        (base / "refs" / "_raw").mkdir(parents=True, exist_ok=True)
+        assets, cleaned_map, staged = {}, {}, []
+        try:
+            self._write_skus({sku: (src, coords)}, base, assets, staged, clean_bg=bool(clean_bg), cleaned_map=cleaned_map)
+        finally:
+            for t, _ in staged:
+                t.unlink(missing_ok=True)
+        skus = d.setdefault("skus", {})
+        cur = skus.get(sku) or {"noun": sku, "detect": sku, "brand_ocr": "", "look": ""}
+        cur["ref"] = assets[sku]["ref"]
+        cur["compose_ref"] = assets[sku]["compose_ref"]
+        cur["bg_cleaned"] = cleaned_map[sku]
+        skus[sku] = cur
+        store.save_product(pid, d, overwrite=True)
+        return {"ok": True, "sku": sku, "cleaned": cleaned_map[sku], **assets[sku]}
+
+    @_safe
+    def delete_sku(self, pid, sku):
+        pid = _slug(pid)
+        sku = _key(sku, "SKU")
+        d = self._product(pid)
+        skus = d.get("skus") or {}
+        if sku not in skus:
+            raise ApiError("invalid", f"Không tìm thấy SKU {sku}")
+        if len(skus) <= 1:
+            raise ApiError("invalid", "Sản phẩm cần ít nhất 1 SKU")
+        del skus[sku]
+        store.save_product(pid, d, overwrite=True)
+        return {"ok": True, "skus": list(skus)}
 
     @_safe
     def research(self, skus=None):
@@ -750,7 +948,9 @@ class Api:
             res = script.write_storyboard(ctx, angle, vid=store.suggest_vid(pid, 22), char_id=char,
                                           location=location, product_id=pid, bridge=self._bridge(cancel))
             if res.shots is None:
-                raise BridgeError(_err_kind(res.error))
+                kind = _err_kind(res.error)
+                log.warning("storyboard lỗi kind=%s detail=%s", kind, redact((res.error or "")[:500]))
+                raise BridgeError(kind, detail=res.error)
             total = sum(float(s.get("dur", 0)) for s in res.shots["shots"])
             res.shots["id"] = store.suggest_vid(pid, total)
             d["shots"] = res.shots

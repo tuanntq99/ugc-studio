@@ -17,25 +17,25 @@
       "keyframe": "closeup_cheek",
       "line": "Da sạm, xỉn màu? Chị em xem cái này nè!",
       "note": "Hook: nhướng mày, nghiêng người về camera",
-      "direction": "She opens with raised eyebrows and a curious look, leaning toward the camera.",
+      "direction": "She opens with raised eyebrows and a curious look, leaning toward the camera while holding the product.",
       "mood": "hoi"
     },
     {
       "id": "s2",
-      "type": "action",
-      "dur": 2.8,
+      "type": "talk",
+      "dur": 3.1,
       "keyframe": "vanity_hold_bottle",
-      "action": "raise",
-      "vo": "Đây là Sắc Ngọc Khang, viên uống thảo mộc.",
+      "line": "Đây là Sắc Ngọc Khang, viên uống thảo mộc.",
+      "direction": "She holds the product near her face with a bright smile.",
       "mood": "haohung"
     },
     {
       "id": "s3",
-      "type": "insert",
-      "dur": 2.5,
-      "ref": "label_closeup",
-      "move": "zoom_in",
-      "vo": "Hỗ trợ làm đẹp da, hạn chế sạm nám.",
+      "type": "talk",
+      "dur": 3.1,
+      "keyframe": "both_hands",
+      "line": "Hỗ trợ làm đẹp da, hạn chế sạm nám.",
+      "direction": "She holds the product with both hands at chest height while explaining clearly.",
       "mood": "nhonhe"
     },
     {
@@ -44,13 +44,13 @@
       "dur": 3.2,
       "keyframe": "table_hands",
       "line": "Một hộp có tận một trăm hai mươi viên lận nha.",
-      "direction": "She explains warmly, gesturing with one hand toward the bottle on the table.",
+      "direction": "She explains warmly, gesturing toward the bottle on the table.",
       "mood": "haohung"
     },
     {
       "id": "s5",
       "type": "action",
-      "dur": 3.3,
+      "dur": 3.6,
       "keyframe": "angle_side",
       "action": "open",
       "vo": "Lọ nhỏ gọn, mang theo đi làm cũng tiện.",
@@ -58,11 +58,11 @@
     },
     {
       "id": "s6",
-      "type": "library",
-      "dur": 3.5,
+      "type": "talk",
+      "dur": 3.2,
       "keyframe": "vanity_hold_bottle",
-      "action": "cheek_smile",
-      "vo": "Mua bây giờ còn được tặng kèm sữa dưỡng thể nữa.",
+      "line": "Mua bây giờ còn tặng kèm sữa dưỡng thể nữa.",
+      "direction": "She smiles excitedly while showing the product label.",
       "verify_promo": true,
       "mood": "haohung"
     },

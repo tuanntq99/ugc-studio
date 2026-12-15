@@ -185,6 +185,21 @@ def insert_clip(prod: dict, s: dict, dur: float, size: list[int], out: str) -> N
                     "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p", out], check=True)
 
 
+def write_caption(cap_path: str, v: dict, prod: dict) -> None:
+    """Ghi caption.txt (tên, ngành nếu có, disclaimer nếu có); không crash khi thiếu disclaimer."""
+    first = v["shots"][0] if v.get("shots") else {}
+    hook = (first.get("line") or first.get("vo") or "").strip()
+    cat = (prod.get("category") or "").strip()
+    head = f"{prod['name']}: {cat}." if cat else prod["name"]
+    lines = [hook, "", head]
+    disc = (prod.get("disclaimer") or "").strip()
+    if disc:
+        lines.append(disc)
+    lines.append("")
+    with open(cap_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("shots")
@@ -304,9 +319,7 @@ def build(a: argparse.Namespace, pr: Progress) -> None:
     # caption để dán khi đăng: khuyến cáo bắt buộc nằm ở đây, không chèn vào hình
     cap = os.path.join(vdir, "caption.txt")
     if not os.path.exists(cap):
-        with open(cap, "w", encoding="utf-8") as f:
-            f.write("\n".join([v["shots"][0].get("line", ""), "", f"{prod['name']}: {prod['category']}.",
-                               prod["disclaimer"], ""]))
+        write_caption(cap, v, prod)
     pr.done()
     for s in shots:
         print(f"  {s['start']:5.1f}–{s['start'] + s['dur']:5.1f} {s['id']} {s['type']}")

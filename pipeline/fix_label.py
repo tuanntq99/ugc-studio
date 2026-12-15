@@ -118,13 +118,21 @@ def main() -> None:
 
     with open(a.product_json, encoding="utf-8") as f:
         sku = json.load(f)["skus"][a.sku]
+    work = os.path.splitext(a.out)[0] + "_work"
+    os.makedirs(work, exist_ok=True)
+    if not (sku.get("brand_ocr") or "").strip():
+        shutil.copy(a.image, a.out)
+        rep = {"image": a.image, "out": a.out, "box": None, "inliers_before": 0, "inliers_after": 0,
+               "brand_loose": 0.0, "seed": None, "status": "skipped_no_brand"}
+        with open(os.path.join(work, "report.json"), "w", encoding="utf-8") as f:
+            json.dump(rep, f, ensure_ascii=False, indent=2)
+        print(f"BỎ QUA: brand_ocr rỗng, giữ nguyên ảnh gốc -> {a.out}")
+        return
     ref = os.path.join(ROOT, sku["ref"])
     img = Image.open(a.image).convert("RGB")
     det = detect(img, sku["detect"])
     box, (tw, th) = crop_box(det, img.size)
     crop = img.crop(box)
-    work = os.path.splitext(a.out)[0] + "_work"
-    os.makedirs(work, exist_ok=True)
     crop_path = os.path.join(work, "crop.png")
     crop.resize((tw, th), Image.LANCZOS).save(crop_path)
 

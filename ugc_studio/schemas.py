@@ -6,25 +6,33 @@ TYPES = ["talk", "action", "insert", "library"]
 
 
 def shot(ctx: dict) -> dict:
-    poses = [p["name"] for p in ctx["poses"] if p["has_keyframe"]]
+    poses = [p["name"] for p in ctx.get("poses") or []]
+    actions = [a["name"] for a in ctx.get("actions") or []]
+    refs = list((ctx.get("product") or {}).get("refs") or [])
+    allow_insert = ctx.get("allow_insert") is not False and bool(refs)
+    types = [t for t in TYPES if (t != "insert" or allow_insert) and (t not in ("action", "library") or actions)]
+    props: dict = {
+        "id": {"type": "string"},
+        "type": {"enum": types or ["talk"]},
+        "dur": {"type": "number", "minimum": 1, "maximum": 6},
+        "line": {"type": "string"},
+        "vo": {"type": "string"},
+        "direction": {"type": "string"},
+        "note": {"type": "string"},
+        "mood": {"enum": list(voices.MOOD_KEYS)},
+        "verify_promo": {"type": "boolean"},
+    }
+    if poses:
+        props["keyframe"] = {"enum": poses}
+    if actions:
+        props["action"] = {"enum": actions}
+    if allow_insert:
+        props["ref"] = {"enum": refs}
+        props["move"] = {"enum": MOVES}
     return {
         "type": "object",
         "additionalProperties": False,
-        "properties": {
-            "id": {"type": "string"},
-            "type": {"enum": TYPES},
-            "dur": {"type": "number", "minimum": 1, "maximum": 6},
-            "keyframe": {"enum": poses},
-            "line": {"type": "string"},
-            "vo": {"type": "string"},
-            "action": {"enum": [a["name"] for a in ctx["actions"]]},
-            "ref": {"enum": ctx["product"]["refs"]},
-            "move": {"enum": MOVES},
-            "direction": {"type": "string"},
-            "note": {"type": "string"},
-            "mood": {"enum": list(voices.MOOD_KEYS)},
-            "verify_promo": {"type": "boolean"},
-        },
+        "properties": props,
         "required": ["id", "type", "dur"],
     }
 
@@ -74,8 +82,9 @@ def research(skus: list[str]) -> dict:
         "banned_extra": _strs(),
         "rules": _strs(),
         "disclaimer": {"type": "string"},
+        "can_stand": {"type": "boolean"},
         "skus": _obj({s: sku for s in skus}, list(skus)),
-    }, ["name", "category", "look", "facts", "promo", "banned_extra", "rules", "skus"])
+    }, ["name", "category", "look", "facts", "promo", "banned_extra", "rules", "can_stand", "skus"])
 
 
 def angles(n: int = 3) -> dict:

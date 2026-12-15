@@ -42,9 +42,10 @@ def redact(text):
 
 
 class BridgeError(Exception):
-    def __init__(self, kind: str, message: str | None = None):
+    def __init__(self, kind: str, message: str | None = None, detail: str | None = None):
         self.kind = kind
         self.message = message or MESSAGES.get(kind, kind)
+        self.detail = redact(detail) if detail else None
         super().__init__(self.message)
 
 

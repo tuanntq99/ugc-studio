@@ -288,6 +288,8 @@ export async function render(ctx, wiz) {
     else if (b.length) why = `Không lưu được: còn ${b.length} lỗi. ${b[0].msg}`;
     else if (pending) why = "Đang kiểm tra…";
     saveBtn.disabled = !!why;
+    // ④ chỉ mở khi đã có video trên đĩa (vừa lưu ở đây, hoặc mở từ danh sách); trước đây khóa mãi sau khi lưu
+    wiz.blocked = !(ctx.state.video || sb().savedVid); wiz.refresh();
     reason.textContent = why || (sb().issues.keyframe.length ? "Lưu được; còn cảnh chờ keyframe." : "Sẵn sàng lưu.");
     reason.style.color = b.length ? "var(--badfg)" : "";
   }
@@ -295,7 +297,7 @@ export async function render(ctx, wiz) {
 
   // ---------- sửa cấu trúc ----------
   addBtn.addEventListener("click", () => {
-    const pose = (opt.poses.find((p) => p.has_keyframe) || {}).name || "";
+    const pose = (opt.poses.find((p) => p.has_keyframe) || opt.poses[0] || {}).name || "";
     sb().shots = { ...sb().shots, shots: addShot(sb().shots.shots, pose) };
     sb().sel = sb().shots.shots.length - 1;
     drawTable(); drawTimeline(); drawPanel(); touch(); drawSummary();

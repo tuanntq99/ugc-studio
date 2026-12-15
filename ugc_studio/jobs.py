@@ -75,7 +75,7 @@ class JobRunner:
             kind = e.kind
             if kind == "cancelled" or job.cancel.is_set():
                 return self._finish(job, "cancelled", error=_err("cancelled"))
-            log.warning("job %s lỗi bridge: %s", job.kind, kind)
+            log.warning("job %s lỗi bridge: %s%s", job.kind, kind, f" | {(e.detail or '')[:500]}" if e.detail else "")
             return self._finish(job, "error", error=_err(kind))
         except JobError as e:
             if e.kind == "cancelled" or job.cancel.is_set():
