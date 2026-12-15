@@ -25,8 +25,10 @@ from PIL import Image
 
 from . import doctor as doctor_mod
 from . import comfy, hw, intake, keystore, paths, policy, render, schemas, script, sku_images, store, voices
+from . import chars as chars_mod
 from . import models as models_mod
-from . import install_cfg, setup_detect, setup_runner, updater
+from . import patterns as patterns_mod
+from . import install_cfg, pattern_ingest, setup_detect, setup_runner, updater
 from .claude_bridge import MESSAGES, BridgeError, BridgeResult, redact, run_json
 from .validate import check_shots
 from .jobs import JobError, JobRunner
@@ -354,6 +356,34 @@ class Api:
         p = store.save_product(pid, d, overwrite=True)
         return {"ok": True, "product": d, "path": _rel(p, paths.DATA_ROOT)}
 
+    def _video_thumb(self, d: dict) -> str | None:
+        """Ảnh đại diện tương đối DATA_ROOT cho thẻ video (keyframe đầu tiên nếu có, không thì ảnh sản phẩm)."""
+        pid, cid, loc = d.get("product"), d.get("char"), d.get("location")
+        if isinstance(cid, str) and SKU_KEY.match(cid) and isinstance(loc, str) and SKU_KEY.match(loc):
+            for s in d.get("shots") or []:
+                kf = s.get("keyframe") if isinstance(s, dict) else None
+                if not isinstance(kf, str) or not SKU_KEY.match(kf):
+                    continue
+                cand = (
+                    paths.DATA_ROOT / "chars" / cid / "keyframes" / loc / "free.png"
+                    if kf == "free"
+                    else (paths.DATA_ROOT / "chars" / cid / "keyframes" / loc / str(pid) / f"{kf}.png" if pid else None)
+                )
+                if cand and cand.is_file():
+                    return _rel(cand, paths.DATA_ROOT)
+        if isinstance(pid, str) and SLUG.match(pid):
+            try:
+                prod = self._product(pid)
+                first = next(iter((prod.get("skus") or {}).values()), None)
+                if isinstance(first, dict):
+                    for k in ("compose_ref", "ref"):
+                        rel = first.get(k)
+                        if rel and (paths.DATA_ROOT / rel).is_file():
+                            return Path(rel).as_posix()
+            except ApiError:
+                pass
+        return None
+
     @_safe
     def list_videos(self):
         out = []
@@ -366,6 +396,7 @@ class Api:
                 continue
             out.append({"id": f.parent.name, "product": d.get("product"), "char": d.get("char"),
                         "location": d.get("location"), "path": _rel(f, paths.DATA_ROOT),
+                        "thumb": self._video_thumb(d),
                         "policy": self._policy_label(f.parent), "platforms": policy.load_platforms(f.parent)})
         return {"videos": out}
 
@@ -564,13 +595,14 @@ class Api:
 
     # ---- nhập sản phẩm ----
     @_safe
-    def pick_images(self):
-        """Mở hộp thoại chọn ảnh. Trả {"images": [{"token", "name"}]}; analyze nhận "token"."""
+    def pick_images(self, allow_multiple=True):
+        """Mở hộp thoại chọn ảnh. Trả {"images": [{"token", "name"}]}; analyze/create_char nhận "token"."""
         import webview
         if not webview.windows:
             return {"images": []}
         sel = webview.windows[0].create_file_dialog(
-            webview.OPEN_DIALOG, allow_multiple=True, file_types=("Ảnh (*.jpg;*.jpeg;*.png;*.webp)",))
+            webview.OPEN_DIALOG, allow_multiple=bool(allow_multiple),
+            file_types=("Ảnh (*.jpg;*.jpeg;*.png;*.webp)",))
         out = []
         for s in sel or []:
             tok = uuid.uuid4().hex[:8]
@@ -924,21 +956,23 @@ class Api:
         self.draft["ctx_key"] = (pid, char, location)
 
     @_safe
-    def suggest_angles(self, pid, char, location):
+    def suggest_angles(self, pid, char, location, pattern_id=None):
         pid, char, location = _slug(pid), _key(char, "nhân vật"), _key(location, "bối cảnh")
+        pat = self._load_pattern_opt(pattern_id)
         ctx = script.storyboard_context(pid, char, location)
         self._set_ctx(pid, char, location, ctx)
 
         def run(cancel, progress):
             progress("Đang đề xuất hướng kể")
-            return _bridge_result(script.suggest_angles(ctx, bridge=self._bridge(cancel)))
+            return _bridge_result(script.suggest_angles(ctx, pattern=pat, bridge=self._bridge(cancel)))
         return {"job": self._start("angles", run)}
 
     @_safe
-    def write_storyboard(self, pid, char, location, angle):
+    def write_storyboard(self, pid, char, location, angle, pattern_id=None):
         pid, char, location = _slug(pid), _key(char, "nhân vật"), _key(location, "bối cảnh")
         if not isinstance(angle, dict):
             raise ApiError("invalid", "Hướng kể không hợp lệ")
+        pat = self._load_pattern_opt(pattern_id)
         ctx = script.storyboard_context(pid, char, location)
         d = self.draft
         self._set_ctx(pid, char, location, ctx)
@@ -946,7 +980,8 @@ class Api:
         def run(cancel, progress):
             progress("Đang viết storyboard")
             res = script.write_storyboard(ctx, angle, vid=store.suggest_vid(pid, 22), char_id=char,
-                                          location=location, product_id=pid, bridge=self._bridge(cancel))
+                                          location=location, product_id=pid, pattern=pat,
+                                          bridge=self._bridge(cancel))
             if res.shots is None:
                 kind = _err_kind(res.error)
                 log.warning("storyboard lỗi kind=%s detail=%s", kind, redact((res.error or "")[:500]))
@@ -984,19 +1019,44 @@ class Api:
     @_safe
     def list_chars(self):
         """-> {"chars": [{id, name, locations: [tên bối cảnh]}]} từ DATA_ROOT/chars/<id>/char.json."""
-        out = []
-        for f in sorted((paths.DATA_ROOT / "chars").glob("*/char.json")):
-            try:
-                d = json.loads(f.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-            cid = f.parent.name
-            if not SKU_KEY.match(cid):
-                continue
-            locs = d.get("locations")
-            out.append({"id": cid, "name": d.get("name", cid),
-                        "locations": [k for k in locs if SKU_KEY.match(k)] if isinstance(locs, dict) else []})
-        return {"chars": out}
+        return {"chars": [
+            {"id": c["id"], "name": c["name"], "locations": c["locations"]}
+            for c in chars_mod.list_chars()
+        ]}
+
+    def _image_token(self, tok, what: str = "ảnh") -> Path:
+        p = self._picked.get(tok) if isinstance(tok, str) else None
+        if not p or not p.is_file():
+            raise ApiError("invalid", f"Chưa chọn {what}")
+        return p
+
+    @_safe
+    def get_char(self, cid):
+        return self._vcall(chars_mod.get_char, cid)
+
+    @_safe
+    def create_char(self, cid, data, face_token, loc_id=None, loc_data=None, loc_ref_token=None):
+        face_src = self._image_token(face_token, "ảnh gương mặt chính diện")
+        loc_src = self._image_token(loc_ref_token, "ảnh bối cảnh") if loc_ref_token else None
+        return self._vcall(chars_mod.create_char, cid, data, face_src, loc_id, loc_data, loc_src)
+
+    @_safe
+    def update_char(self, cid, patch):
+        return self._vcall(chars_mod.update_char, cid, patch)
+
+    @_safe
+    def set_char_view(self, cid, view_key, image_token):
+        src = self._image_token(image_token, "ảnh hướng nhân vật")
+        return self._vcall(chars_mod.set_char_view, cid, view_key, src)
+
+    @_safe
+    def delete_char_view(self, cid, view_key):
+        return self._vcall(chars_mod.delete_char_view, cid, view_key)
+
+    @_safe
+    def set_char_location(self, cid, loc_id, data=None, image_token=None):
+        src = self._image_token(image_token, "ảnh bối cảnh") if image_token else None
+        return self._vcall(chars_mod.set_char_location, cid, loc_id, data, src)
 
     @_safe
     def storyboard_options(self, pid, char, location):
@@ -1393,9 +1453,10 @@ class Api:
     @_safe
     def voice_library(self):
         chars = []
-        for c in self.list_chars().get("chars", []):
+        for c in chars_mod.list_chars():
             try:
-                chars.append({"id": c["id"], "name": c["name"], "voice": voices.char_voice(c["id"])})
+                chars.append({"id": c["id"], "name": c["name"], "thumb": c.get("thumb"),
+                              "voice": voices.char_voice(c["id"])})
             except ValueError:
                 continue
         return {"voices": voices.library(), "chars": chars, "trial_hint_s": voices.TRIAL_HINT_S}
@@ -2198,7 +2259,88 @@ class Api:
         return {"job": self.jobs.start("setup_test_render", run)}
 
 
+    # ---- kho công thức kịch bản ----
+    def _load_pattern_opt(self, pattern_id):
+        if pattern_id in (None, ""):
+            return None
+        try:
+            return patterns_mod.get_pattern(pattern_id)
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+
+    @_safe
+    def list_patterns(self, category=None):
+        return {"patterns": patterns_mod.list_patterns(category)}
+
+    @_safe
+    def get_pattern(self, pid):
+        try:
+            return {"pattern": patterns_mod.get_pattern(pid)}
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+
+    @_safe
+    def save_pattern(self, pid, data, overwrite=True):
+        try:
+            return {"pattern": patterns_mod.save_pattern(pid, data, overwrite=bool(overwrite))}
+        except FileExistsError:
+            raise ApiError("exists", f"Công thức '{pid}' đã tồn tại")
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+
+    @_safe
+    def delete_pattern(self, pid):
+        try:
+            return {"deleted": patterns_mod.delete_pattern(pid)}
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+
+    @_safe
+    def list_pattern_refs(self):
+        return {"refs": pattern_ingest.list_refs()}
+
+    @_safe
+    def ingest_rea_video_ref(self, out_dir, slug, category="chung"):
+        try:
+            ref = pattern_ingest.ingest_rea_video(out_dir, slug, category=category, enforce_root=True)
+            return {"ref": ref}
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+
+    @_safe
+    def draft_pattern_from_refs(self, slugs, pid, name, category="chung"):
+        try:
+            pat = pattern_ingest.draft_pattern_from_refs(slugs, pid, name, category=category)
+            return {"pattern": pat}
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+
     # ---- việc nền / phiên ----
+    @_safe
+    def active_jobs(self):
+        """Danh sách các việc nền đang chạy (render, tải model, kiểm policy, giọng, Claude)."""
+        jobs = []
+        rvid = render.RUNNER.active_vid()
+        if rvid:
+            jobs.append({"kind": "render", "id": rvid, "label": f"Đang render / ghép ảnh {rvid}"})
+        with self._dl_lock:
+            dls = list(self._downloads.items())
+        for mid, dl in dls:
+            jid = dl.get("job")
+            if not jid or self.jobs.status(jid)["state"] in ("queued", "running"):
+                jobs.append({"kind": "download", "id": mid, "label": f"Đang tải model {mid}"})
+        for vid, jid in list(self._policy_jobs.items()):
+            if self.jobs.status(jid)["state"] in ("queued", "running"):
+                jobs.append({"kind": "policy", "id": vid, "label": f"Đang kiểm policy {vid}"})
+        if self._trial_job and self._trial_job != "pending":
+            if self.jobs.status(self._trial_job)["state"] in ("queued", "running"):
+                jobs.append({"kind": "voice", "id": "", "label": "Đang đọc thử / tạo câu mẫu giọng"})
+        for jid in list(self._session_jobs):
+            st = self.jobs.status(jid)
+            if st["state"] in ("queued", "running"):
+                jobs.append({"kind": "claude", "id": "", "label": st.get("step") or "Đang phân tích với Claude"})
+        return {"jobs": jobs}
+
     @_safe
     def job_status(self, job_id):
         return self.jobs.status(job_id)

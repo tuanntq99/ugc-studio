@@ -1,0 +1,62 @@
+{
+  "id": "chot-don-nhanh-cong-nghe",
+  "name": "Hook thông số -> Demo cầm tay -> Chốt nhanh (Đồ gia dụng / Công nghệ)",
+  "categories": [
+    "công nghệ",
+    "đồ gia dụng",
+    "thiết bị cá nhân",
+    "chung"
+  ],
+  "pace_hint": "sat",
+  "hooks": [
+    "Tìm [tên loại thiết bị] gọn nhẹ? Coi đúng ba thông số này của [tên sản phẩm] nha.",
+    "Khác gì so với mẫu thường? Kiểm thẳng thông số [facts] này nè."
+  ],
+  "beats": [
+    {
+      "role": "hook_spec",
+      "type": "talk",
+      "dur_range": [2.2, 3.0],
+      "mood": "hoi",
+      "guide": "Mở bằng con số hoặc tính năng nổi bật nhất từ facts"
+    },
+    {
+      "role": "handheld_demo",
+      "type": "action",
+      "dur_range": [2.2, 2.8],
+      "mood": "haohung",
+      "guide": "Cầm thao tác tự nhiên trên tay, không đặt bàn nếu sản phẩm không tự đứng được"
+    },
+    {
+      "role": "core_spec",
+      "type": "talk",
+      "dur_range": [2.5, 3.2],
+      "mood": "nhonhe",
+      "guide": "Đọc thông số kỹ thuật quan trọng bằng chữ đọc tiếng Việt tự nhiên"
+    },
+    {
+      "role": "convenience",
+      "type": "talk",
+      "dur_range": [2.4, 3.1],
+      "mood": "haohung",
+      "guide": "Nêu điểm tiện dụng khi mang đi làm, đi du lịch hoặc dùng hằng ngày"
+    },
+    {
+      "role": "cta",
+      "type": "talk",
+      "dur_range": [2.0, 2.7],
+      "mood": "chot",
+      "guide": "Nhắc kiểm thông tin phiên bản/màu sắc trong giỏ hàng góc trái"
+    }
+  ],
+  "style_notes": [
+    "Chuyển thông số/đơn vị sang cách đọc tiếng Việt tự nhiên",
+    "Nhịp dứt khoát, không kéo dài câu giải thích"
+  ],
+  "avoid": [
+    "Không tự bịa trải nghiệm sau nhiều ngày sử dụng",
+    "Không đặt thiết bị nằm lên bàn nếu can_stand=false"
+  ],
+  "source_refs": []
+}
+

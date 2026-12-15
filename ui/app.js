@@ -13,7 +13,7 @@ import * as setup from "./screens/setup.js";
 import { bodies } from "./screens/wizard_bodies.js";
 import { lightView, hintLine } from "./lib/comfyfmt.js";
 import { ask } from "./lib/dialog.js";
-import { versionLabel } from "./lib/updatefmt.js";
+import { versionBanner, draftBadge } from "./lib/uxfmt.js";
 
 export { esc };
 
@@ -46,7 +46,7 @@ export const ctx = {
   go(hash) { location.hash = hash; },
   poll(jobId, opts) { return pollJob(ctx.api, jobId, opts); },
   applyTheme(theme) { document.documentElement.setAttribute("data-theme", themeAttr(theme)); },
-  markSaved() { state.draftAt = new Date(); const el = document.getElementById("draft"); if (el) el.textContent = draftText(); },
+  markSaved() { state.draftAt = new Date(); const s = document.getElementById("draft-wrap"); if (s) s.innerHTML = draftHtml(); },
   resetWizard(patch = {}) {
     if ((state.s1 || state.s2) && ctx.api) ctx.api.close_session();
     Object.assign(state, { product: null, step1Done: false, angle: null, draftAt: null, s1: null, s2: null, s3: null, sb: null, video: null, kf: null, render: null }, patch);
@@ -73,10 +73,9 @@ export const ctx = {
   doctorBadge: 0,
 };
 
-function draftText() {
-  if (!state.draftAt) return "Chưa lưu nháp";
-  const d = state.draftAt;
-  return `Đã lưu nháp ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+function draftHtml() {
+  const b = draftBadge(state.draftAt);
+  return `${b.saved ? ico("check", 14) : ""}<span id="draft">${esc(b.text)}</span>`;
 }
 
 function nav(route, cur, icon, label, extra = "") {
@@ -98,7 +97,7 @@ function shell(route) {
     <button type="button" class="nav comfy" id="comfy-light" aria-haspopup="dialog">${lightHtml()}</button>
     ${nav("doctor", cur, "chip", "Kiểm tra máy", badge).replace('class="nav"', 'class="nav doctor"')}
     ${nav("settings", cur, "gear", "Cài đặt")}
-    ${ctx.version ? `<p class="faint" id="app-ver" style="margin:0;padding:0 12px">Phiên bản ${esc(versionLabel(ctx.version.version))}</p>` : ""}
+    ${ctx.version ? `<p class="faint" id="app-ver" style="margin:0;padding:0 12px">${esc(versionBanner(ctx.version.version))}</p>` : ""}
   </nav>
   <main class="main" id="main" tabindex="-1"></main>`;
   document.getElementById("comfy-light").addEventListener("click", openComfy);
@@ -180,7 +179,7 @@ function wizardFrame(main, step) {
   main.innerHTML = `
   <div style="display:flex;flex-direction:column;min-height:100%">
     <div class="page" style="flex:1;width:100%">
-      <div class="crumbs"><a href="#home">Trang chủ</a><span>/</span><span>${label}</span><span class="saved">${ico("check", 14)}<span id="draft">${draftText()}</span></span></div>
+      <div class="crumbs"><a href="#home">Trang chủ</a><span>/</span><span>${label}</span><span class="saved" id="draft-wrap">${draftHtml()}</span></div>
       <ol class="steps" aria-label="Các bước">${items}</ol>
       <div class="wiz-body${withAside ? "" : " solo"}">
         <section id="wiz-main" class="col" aria-label="${esc(STEP_NAMES[step])}"></section>

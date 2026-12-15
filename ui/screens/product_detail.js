@@ -182,8 +182,8 @@ export async function render(ctx, el, pid) {
       const se = edits.skus[key] || (edits.skus[key] = { noun: (s && s.noun) || "", brand_ocr: (s && s.brand_ocr) || "" });
       const cleaned = !!m.bg_cleaned;
 
-      const refBox = h("div", { class: "slot sq", style: "width:110px;height:110px;overflow:hidden" }, "—");
-      const compBox = h("div", { class: "slot sq", style: "width:110px;height:110px;overflow:hidden" }, "—");
+      const refBox = h("div", { class: "slot sq faint", style: "width:110px;height:110px;overflow:hidden;font-size:12px" }, "Chưa có");
+      const compBox = h("div", { class: "slot sq faint", style: "width:110px;height:110px;overflow:hidden;font-size:12px" }, "Chưa có 1×1");
       const paint = (box, rel) => {
         if (!rel) return;
         loadImage(ctx.api, rel, "data").then((im) => {
@@ -266,6 +266,8 @@ export async function render(ctx, el, pid) {
     const cPromo = h("div", {});
     const cRules = h("div", {});
     const errEl = h("div", { class: "err", role: "alert" });
+    const dirtyChip = h("span", { class: "chip warn", hidden: true }, "Chưa lưu");
+    const markDirty = () => { dirtyChip.hidden = false; };
     const saveBtn = h("button", { type: "button", class: "btn", id: "pd-save" }, "Lưu thay đổi");
 
     info.append(
@@ -282,12 +284,14 @@ export async function render(ctx, el, pid) {
       cRules,
       h("div", {}, h("label", { class: "lbl", htmlFor: "pd-dis" }, "Disclaimer (tùy chọn — ghi vào caption.txt)"), disIn),
       errEl,
-      h("div", { class: "row wrap" }, saveBtn, h("span", { class: "faint" }, "Ctrl+S để lưu nhanh")));
+      h("div", { class: "row wrap sticky-save", style: "gap:10px;align-items:center" }, saveBtn, dirtyChip, h("span", { class: "faint grow" }, "Ctrl+S để lưu nhanh")));
 
-    chipEditor(cFacts, { id: "pd-facts", label: "Facts (thông tin thật trên nhãn / hãng)", items: edits.facts, onChange: (l) => { edits.facts = l; } });
-    chipEditor(cBan, { id: "pd-ban", label: "Cụm cấm trong lời thoại", items: edits.banned, tone: "bad", onChange: (l) => { edits.banned = l; } });
-    chipEditor(cPromo, { id: "pd-promo", label: "Khuyến mãi", items: edits.promo, tone: "warn", onChange: (l) => { edits.promo = l; } });
-    chipEditor(cRules, { id: "pd-rules", label: "Quy tắc viết lời", items: edits.rules, onChange: (l) => { edits.rules = l; } });
+    [nameIn, catIn, disIn].forEach((inp) => inp.addEventListener("input", markDirty));
+    standChk.addEventListener("change", markDirty);
+    chipEditor(cFacts, { id: "pd-facts", label: "Facts (thông tin thật trên nhãn / hãng)", items: edits.facts, onChange: (l) => { edits.facts = l; markDirty(); } });
+    chipEditor(cBan, { id: "pd-ban", label: "Cụm cấm trong lời thoại", items: edits.banned, tone: "bad", onChange: (l) => { edits.banned = l; markDirty(); } });
+    chipEditor(cPromo, { id: "pd-promo", label: "Khuyến mãi", items: edits.promo, tone: "warn", onChange: (l) => { edits.promo = l; markDirty(); } });
+    chipEditor(cRules, { id: "pd-rules", label: "Quy tắc viết lời", items: edits.rules, onChange: (l) => { edits.rules = l; markDirty(); } });
 
     let saving = false;
     const doSave = async () => {
@@ -301,6 +305,7 @@ export async function render(ctx, el, pid) {
         const r = await ctx.api.update_product(pid, patch);
         if (!r || r.error) { errEl.textContent = (r && r.error && r.error.message) || "Không lưu được."; return; }
         prod = r.product;
+        dirtyChip.hidden = true;
         ctx.toast("Đã lưu thay đổi sản phẩm");
       } finally { saving = false; saveBtn.disabled = false; }
     };

@@ -1,6 +1,7 @@
 import { esc } from "../esc.js";
 import { copyText } from "../lib/dom.js";
 import * as F from "../lib/modelfmt.js";
+import { splitDoctorChecks } from "../lib/uxfmt.js";
 
 /** Map from level to chip class and display label. */
 const STATUS_MAP = {
@@ -372,10 +373,17 @@ export async function render(ctx, el) {
       return;
     }
     const checks = r.checks || [];
-    const bad = checks.filter((c) => !c.ok).length;
+    const { attention, passed } = splitDoctorChecks(checks);
+    const bad = attention.length;
     updateBadge(ctx, bad);
     sum.textContent = bad ? `${bad} mục cần xử lý` : "Tất cả đều đạt";
-    checksEl.innerHTML = checks.map(checkItem).join("");
+    const okBlock = passed.length
+      ? `<div class="card col" style="gap:10px">
+          <div class="row"><span class="chip ok">Đạt (${passed.length}/${checks.length})</span><h3 class="grow">Thành phần sẵn sàng</h3></div>
+          <div class="doc-ok-grid">${passed.map((c) => `<div class="doc-ok-item"><span class="chip ok">✓</span><span>${esc(c.label)}</span></div>`).join("")}</div>
+        </div>`
+      : "";
+    checksEl.innerHTML = attention.map(checkItem).join("") + okBlock;
   }
 
   async function refreshMachine() {

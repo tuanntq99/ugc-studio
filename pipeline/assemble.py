@@ -53,20 +53,24 @@ def assemble(work: str, roomtone: str, out: str) -> None:
 
     FPS = 24
     n = len(shots)
-    # mốc hình tính theo khung (cộng dồn rồi làm tròn, không trôi): hình mỗi cảnh = đoạn [vs[i], vs[i+1])
-    vs = [round(s["start"] * FPS) / FPS for s in shots] + [round(total * FPS) / FPS]
+    # mốc hình tính theo số khung nguyên (không rớt khung lẻ ở trim/xfade): hình mỗi cảnh = [vf[i], vf[i+1])
+    vf = [round(s["start"] * FPS) for s in shots] + [round(total * FPS)]
+    vs = [f / FPS for f in vf]
+    xf_frames = max(1, round(pace.XFADE * FPS))
+    xf_dur = xf_frames / FPS
     total = vs[-1]  # độ dài chung của hình và tiếng: nguyên số khung
     inputs, fc = [], []
     for i, s in enumerate(shots):
         inputs += ["-i", s["video"]]
-        seg = vs[i + 1] - vs[i] + (pace.XFADE + 1 / FPS if i < n - 1 else 0.0)  # cảnh trước kéo dài qua vùng hòa
+        nf = vf[i + 1] - vf[i] + (xf_frames + 1 if i < n - 1 else 0)  # cảnh trước kéo dài qua vùng hòa
+        seg_pad = nf / FPS + 0.1
         fc.append(f"[{i}:v]scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{H},"
                   f"fps={FPS},setsar=1,trim=start={s.get('vin', 0.0):.3f},setpts=PTS-STARTPTS,"
-                  f"tpad=stop_mode=clone:stop_duration={seg:.3f},trim=end={seg - 0.5 / FPS:.4f},setpts=PTS-STARTPTS,"
+                  f"tpad=stop_mode=clone:stop_duration={seg_pad:.3f},trim=end_frame={nf},setpts=PTS-STARTPTS,"
                   f"format=yuv420p,settb=1/{FPS}[v{i}]")
     cur = "v0"
     for i in range(1, n):
-        fc.append(f"[{cur}][v{i}]xfade=transition=fade:duration={pace.XFADE}:offset={vs[i]:.4f}[x{i}]")
+        fc.append(f"[{cur}][v{i}]xfade=transition=fade:duration={xf_dur:.6f}:offset={vs[i]:.6f}[x{i}]")
         cur = f"x{i}"
     fc.append(f"[{cur}]{LOOK}[base]")
 
@@ -106,14 +110,14 @@ def assemble(work: str, roomtone: str, out: str) -> None:
         fc.append(f"[{na + j}:a]atrim=start={s.get('ain', 0.0):.3f},asetpts=PTS-STARTPTS,{VOICE_FX},adelay={ms}|{ms}[a{j}]")
     inputs += ["-stream_loop", "-1", "-i", roomtone]
     rt = na + len(voices)
-    fc.append(f"[{rt}:a]aresample=48000,atrim=0:{total:.3f}[room]")
+    fc.append(f"[{rt}:a]aresample=48000,atrim=0:{total:.6f}[room]")
     fc.append("".join(f"[a{j}]" for j in range(len(voices))) + "[room]"
-              + f"amix=inputs={len(voices) + 1}:duration=longest:normalize=0,atrim=0:{total:.3f},"
-              + "loudnorm=I=-16:TP=-1.5:LRA=7,aresample=48000[aout]")
+              + f"amix=inputs={len(voices) + 1}:duration=longest:normalize=0,atrim=0:{total:.6f},"
+              + f"loudnorm=I=-16:TP=-1.5:LRA=7,aresample=48000,atrim=0:{total:.6f}[aout]")
 
     subprocess.run(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", ";".join(fc),
                     "-map", "[vout]", "-map", "[aout]", "-c:v", "libx264", "-crf", "18", "-preset", "medium",
-                    "-c:a", "aac", "-b:a", "160k", "-ac", "1", "-t", f"{total:.3f}", "-movflags", "+faststart", out],
+                    "-c:a", "aac", "-b:a", "160k", "-ac", "1", "-t", f"{total:.6f}", "-movflags", "+faststart", out],
                    check=True)
     print(f"-> {out} ({total:.1f}s)")
 
