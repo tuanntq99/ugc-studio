@@ -1,0 +1,62 @@
+{
+  "id": "so-sanh-chon-dung",
+  "name": "Phản trực giác / So sánh tiêu chí chọn đúng -> CTA",
+  "categories": [
+    "chung",
+    "mỹ phẩm",
+    "gia dụng",
+    "thực phẩm bảo vệ sức khỏe"
+  ],
+  "pace_hint": "gon",
+  "hooks": [
+    "Đừng chỉ nhìn vỏ ngoài, chọn [nhóm sản phẩm] cần soi đúng hai điểm này trên nhãn.",
+    "Vì sao nhiều người hay bỏ sót tiêu chí quan trọng nhất khi chọn [nhóm sản phẩm]?"
+  ],
+  "beats": [
+    {
+      "role": "hook_mistake",
+      "type": "talk",
+      "dur_range": [2.3, 3.1],
+      "mood": "hoi",
+      "guide": "Nêu sai lầm phổ biến khi chọn mua dựa trên thông tin thật của sản phẩm"
+    },
+    {
+      "role": "criteria_1",
+      "type": "talk",
+      "dur_range": [2.5, 3.2],
+      "mood": "nhonhe",
+      "guide": "Chỉ ra tiêu chí đầu tiên có ngay trên sản phẩm"
+    },
+    {
+      "role": "show_detail",
+      "type": "action",
+      "dur_range": [2.2, 2.8],
+      "mood": "nhonhe",
+      "guide": "Cầm giữ ổn định cho người xem thấy rõ sản phẩm"
+    },
+    {
+      "role": "criteria_2",
+      "type": "talk",
+      "dur_range": [2.4, 3.1],
+      "mood": "haohung",
+      "guide": "Nêu điểm cộng thứ hai hoặc đối tượng dùng phù hợp theo facts"
+    },
+    {
+      "role": "cta",
+      "type": "talk",
+      "dur_range": [2.0, 2.8],
+      "mood": "chot",
+      "guide": "Mời bấm giỏ hàng góc trái đối chiếu đúng phân loại cần tìm"
+    }
+  ],
+  "style_notes": [
+    "Giọng điệu tư vấn khách quan, không dìm hàng đối thủ cụ thể",
+    "Mỗi ý chốt rõ ràng, tránh câu bắc cầu văn AI"
+  ],
+  "avoid": [
+    "Không so sánh trực tiếp tên thương hiệu khác",
+    "Không nói quá hiệu quả ngoài nhãn"
+  ],
+  "source_refs": []
+}
+

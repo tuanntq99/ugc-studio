@@ -1,0 +1,68 @@
+{
+  "id": "noi-dau-giai-phap",
+  "name": "Mở nỗi đau -> Đọc nhãn facts -> Chốt giỏ hàng",
+  "categories": [
+    "mỹ phẩm",
+    "thực phẩm bảo vệ sức khỏe",
+    "chăm sóc da",
+    "chung"
+  ],
+  "pace_hint": "sat",
+  "hooks": [
+    "Đang lo [vấn đề nêu trong facts]? Coi kỹ thông tin nhãn hộp này nha.",
+    "Chọn [nhóm sản phẩm] nhớ đọc thẳng bảng thành phần chính trước khi mua nè."
+  ],
+  "beats": [
+    {
+      "role": "hook",
+      "type": "talk",
+      "dur_range": [2.2, 3.0],
+      "mood": "hoi",
+      "guide": "Nêu vấn đề quen thuộc từ facts và cầm sản phẩm ngang ngực"
+    },
+    {
+      "role": "intro_product",
+      "type": "action",
+      "dur_range": [2.2, 2.8],
+      "mood": "haohung",
+      "guide": "Đưa sản phẩm gần ống kính cho thấy rõ mặt nhãn chính"
+    },
+    {
+      "role": "label_facts_1",
+      "type": "talk",
+      "dur_range": [2.5, 3.2],
+      "mood": "nhonhe",
+      "guide": "Đọc đúng 1–2 thành phần hoặc công dụng hỗ trợ nguyên văn theo nhãn"
+    },
+    {
+      "role": "label_facts_2",
+      "type": "talk",
+      "dur_range": [2.4, 3.1],
+      "mood": "nhonhe",
+      "guide": "Nêu quy cách đóng gói hoặc lưu ý sử dụng từ facts"
+    },
+    {
+      "role": "promo_or_fit",
+      "type": "library",
+      "dur_range": [2.0, 2.8],
+      "mood": "haohung",
+      "guide": "Gợi ý đối tượng phù hợp hoặc quà tặng kèm (gắn verify_promo nếu có)"
+    },
+    {
+      "role": "cta",
+      "type": "talk",
+      "dur_range": [2.0, 2.7],
+      "mood": "chot",
+      "guide": "Mời bấm giỏ hàng góc trái màn hình để xem chi tiết"
+    }
+  ],
+  "style_notes": [
+    "Câu ngắn 8–14 âm tiết, mỗi cảnh chỉ mang một ý chính",
+    "Giữ mức chắc chắn của nhãn (hỗ trợ/hạn chế, không nói quá)"
+  ],
+  "avoid": [
+    "Không kể trải nghiệm cá nhân",
+    "Không nhắc công dụng chữa bệnh hay hứa hiệu quả ngoài nhãn"
+  ],
+  "source_refs": []
+}

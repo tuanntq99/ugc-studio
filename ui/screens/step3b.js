@@ -342,7 +342,7 @@ export async function render(ctx, wiz) {
     if (fromVideo) return;   // video có sẵn: không bao giờ gọi write_storyboard
     showErr(""); setBusy(true); work.hidden = true;
     try {
-      const r = await api.write_storyboard(pid, char, loc, st.angle);
+      const r = await api.write_storyboard(pid, char, loc, st.angle, s3.patternId || null);
       if (r.error) { showErr(r.error.message); return; }
       const res = await ctx.poll(r.job, { host: jobhost, label: "Claude đang viết storyboard" });
       if (!wiz.main.isConnected) return;

@@ -27,7 +27,8 @@ from . import doctor as doctor_mod
 from . import comfy, hw, intake, keystore, paths, policy, render, schemas, script, sku_images, store, voices
 from . import chars as chars_mod
 from . import models as models_mod
-from . import install_cfg, setup_detect, setup_runner, updater
+from . import patterns as patterns_mod
+from . import install_cfg, pattern_ingest, setup_detect, setup_runner, updater
 from .claude_bridge import MESSAGES, BridgeError, BridgeResult, redact, run_json
 from .validate import check_shots
 from .jobs import JobError, JobRunner
@@ -955,21 +956,23 @@ class Api:
         self.draft["ctx_key"] = (pid, char, location)
 
     @_safe
-    def suggest_angles(self, pid, char, location):
+    def suggest_angles(self, pid, char, location, pattern_id=None):
         pid, char, location = _slug(pid), _key(char, "nhân vật"), _key(location, "bối cảnh")
+        pat = self._load_pattern_opt(pattern_id)
         ctx = script.storyboard_context(pid, char, location)
         self._set_ctx(pid, char, location, ctx)
 
         def run(cancel, progress):
             progress("Đang đề xuất hướng kể")
-            return _bridge_result(script.suggest_angles(ctx, bridge=self._bridge(cancel)))
+            return _bridge_result(script.suggest_angles(ctx, pattern=pat, bridge=self._bridge(cancel)))
         return {"job": self._start("angles", run)}
 
     @_safe
-    def write_storyboard(self, pid, char, location, angle):
+    def write_storyboard(self, pid, char, location, angle, pattern_id=None):
         pid, char, location = _slug(pid), _key(char, "nhân vật"), _key(location, "bối cảnh")
         if not isinstance(angle, dict):
             raise ApiError("invalid", "Hướng kể không hợp lệ")
+        pat = self._load_pattern_opt(pattern_id)
         ctx = script.storyboard_context(pid, char, location)
         d = self.draft
         self._set_ctx(pid, char, location, ctx)
@@ -977,7 +980,8 @@ class Api:
         def run(cancel, progress):
             progress("Đang viết storyboard")
             res = script.write_storyboard(ctx, angle, vid=store.suggest_vid(pid, 22), char_id=char,
-                                          location=location, product_id=pid, bridge=self._bridge(cancel))
+                                          location=location, product_id=pid, pattern=pat,
+                                          bridge=self._bridge(cancel))
             if res.shots is None:
                 kind = _err_kind(res.error)
                 log.warning("storyboard lỗi kind=%s detail=%s", kind, redact((res.error or "")[:500]))
@@ -2254,6 +2258,62 @@ class Api:
                     shutil.rmtree(vdir, ignore_errors=True)
         return {"job": self.jobs.start("setup_test_render", run)}
 
+
+    # ---- kho công thức kịch bản ----
+    def _load_pattern_opt(self, pattern_id):
+        if pattern_id in (None, ""):
+            return None
+        try:
+            return patterns_mod.get_pattern(pattern_id)
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+
+    @_safe
+    def list_patterns(self, category=None):
+        return {"patterns": patterns_mod.list_patterns(category)}
+
+    @_safe
+    def get_pattern(self, pid):
+        try:
+            return {"pattern": patterns_mod.get_pattern(pid)}
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+
+    @_safe
+    def save_pattern(self, pid, data, overwrite=True):
+        try:
+            return {"pattern": patterns_mod.save_pattern(pid, data, overwrite=bool(overwrite))}
+        except FileExistsError:
+            raise ApiError("exists", f"Công thức '{pid}' đã tồn tại")
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+
+    @_safe
+    def delete_pattern(self, pid):
+        try:
+            return {"deleted": patterns_mod.delete_pattern(pid)}
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+
+    @_safe
+    def list_pattern_refs(self):
+        return {"refs": pattern_ingest.list_refs()}
+
+    @_safe
+    def ingest_rea_video_ref(self, out_dir, slug, category="chung"):
+        try:
+            ref = pattern_ingest.ingest_rea_video(out_dir, slug, category=category, enforce_root=True)
+            return {"ref": ref}
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+
+    @_safe
+    def draft_pattern_from_refs(self, slugs, pid, name, category="chung"):
+        try:
+            pat = pattern_ingest.draft_pattern_from_refs(slugs, pid, name, category=category)
+            return {"pattern": pat}
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
 
     # ---- việc nền / phiên ----
     @_safe

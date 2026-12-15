@@ -8,7 +8,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import schemas
+from . import patterns, schemas
 from .claude_bridge import run_json
 from .paths import DATA_ROOT, SCRIPTS
 from .validate import check_shots
@@ -82,12 +82,14 @@ def system_prompt() -> str:
     return _compose("storyboard.md")
 
 
-def _user_prompt(ctx: dict, angle: dict, prev: dict | None, errors: list[dict]) -> str:
+def _user_prompt(ctx: dict, angle: dict, prev: dict | None, errors: list[dict], *, pattern: dict | None = None) -> str:
     ex = {"shots": ctx["example"]["shots"]}
     data = {k: ctx[k] for k in ("product", "poses", "actions", "limits")}
     parts = [f"Ngữ cảnh:\n```json\n{json.dumps(data, ensure_ascii=False)}\n```",
              f"Ví dụ một storyboard đã đạt (sản phẩm khác có thể khác lời):\n```json\n{json.dumps(ex, ensure_ascii=False)}\n```",
              f"Hướng kể được chọn:\n```json\n{json.dumps(angle, ensure_ascii=False)}\n```"]
+    if pattern is not None:
+        parts.append(patterns.format_for_prompt(pattern))
     if prev is not None:
         parts.append(f"Bản trước:\n```json\n{json.dumps({'shots': prev['shots']}, ensure_ascii=False)}\n```")
         parts.append("Máy kiểm báo lỗi sau, sửa hết, giữ nguyên phần không lỗi:\n"
@@ -108,13 +110,14 @@ def _assemble(data: dict, vid: str, char_id: str, product_id: str, location: str
 
 
 def write_storyboard(ctx: dict, angle: dict, *, vid: str, char_id: str, location: str, product_id: str,
-                     fix_once: bool = True, bridge=run_json, log: list | None = None) -> StoryboardResult:
+                     fix_once: bool = True, bridge=run_json, log: list | None = None,
+                     pattern: dict | None = None) -> StoryboardResult:
     t0 = time.monotonic()
     schema, system = schemas.storyboard(ctx), system_prompt()
     prev, errors, attempts = None, [], 0
     while True:
         attempts += 1
-        r = bridge(_user_prompt(ctx, angle, prev, errors), schema, system=system)
+        r = bridge(_user_prompt(ctx, angle, prev, errors, pattern=pattern), schema, system=system)
         if not r.ok:
             return StoryboardResult(prev, errors, attempts, time.monotonic() - t0, f"{r.kind}: {r.error}")
         prev = _assemble(r.data, vid, char_id, product_id, location)
@@ -147,8 +150,11 @@ def _ctx_json(ctx: dict) -> str:
     return f"Ngữ cảnh:\n```json\n{json.dumps(data, ensure_ascii=False)}\n```"
 
 
-def suggest_angles(ctx: dict, *, n: int = 3, bridge=run_json):
-    prompt = f"{_ctx_json(ctx)}\n\nĐề xuất {max(2, min(3, n))} hướng kể."
+def suggest_angles(ctx: dict, *, n: int = 3, pattern: dict | None = None, bridge=run_json):
+    if pattern is not None:
+        prompt = f"{_ctx_json(ctx)}\n\n{patterns.format_for_prompt(pattern)}\n\nĐề xuất {max(2, min(3, n))} hướng kể."
+    else:
+        prompt = f"{_ctx_json(ctx)}\n\nĐề xuất {max(2, min(3, n))} hướng kể."
     return bridge(prompt, schemas.angles(n), system=_compose("angles.md"), tools=())
 
 
