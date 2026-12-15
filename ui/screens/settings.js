@@ -3,6 +3,7 @@ import { fmtNum } from "../format.js";
 import { h, copyText } from "../lib/dom.js";
 import { authLine, keyInputError } from "../lib/claudefmt.js";
 import { versionLabel, updateView } from "../lib/updatefmt.js";
+import { versionBanner } from "../lib/uxfmt.js";
 
 const PRE_STYLE = "margin:0;padding:12px;border-radius:12px;background:var(--code);max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere";
 const WARN_DEFAULT = "Thư mục model chưa nằm trong extra_model_paths.yaml của ComfyUI nên ComfyUI sẽ không thấy model. Thêm đoạn sau vào file đó rồi khởi động lại ComfyUI.";
@@ -25,9 +26,11 @@ export async function render(ctx, el) {
       <fieldset style="border:0;padding:0;margin:0"><legend class="lbl">Cách đăng nhập</legend>
       <div class="seg"><label><input type="radio" name="cmode" value="cli">Đăng nhập Claude CLI (máy của bạn)</label><label><input type="radio" name="cmode" value="api_key">API key (tính tiền vào key)</label></div></fieldset>
       <p class="faint">Đăng nhập CLI: chạy <code>claude auth login</code> trong cửa sổ dòng lệnh. Đưa app cho người khác thì mỗi người dùng API key của chính họ.</p>
-      <div class="col" style="gap:4px"><label class="lbl" for="cl-key">API key Anthropic</label>
-        <div class="row" style="gap:8px;align-items:center"><input type="password" id="cl-key" class="grow mono" style="min-width:0" placeholder="sk-ant-…" spellcheck="false" autocomplete="off"><button type="button" class="btn" id="cl-save">Lưu key</button><button type="button" class="btn-ghost" id="cl-del">Xóa key</button></div></div>
-      <p class="faint">Key được mã hóa trên máy này và chỉ gửi tới Anthropic.</p>
+      <div id="cl-keybox" class="col" style="gap:4px">
+        <label class="lbl" for="cl-key">API key Anthropic</label>
+        <div class="row" style="gap:8px;align-items:center"><input type="password" id="cl-key" class="grow mono" style="min-width:0" placeholder="sk-ant-…" spellcheck="false" autocomplete="off"><button type="button" class="btn" id="cl-save">Lưu key</button><button type="button" class="btn-ghost" id="cl-del">Xóa key</button></div>
+        <p class="faint">Key được mã hóa trên máy này và chỉ gửi tới Anthropic.</p>
+      </div>
       <div id="cl-msg"></div>
       <div style="max-width:320px"><label class="lbl" for="to">Giới hạn thời gian mỗi lần gọi (giây)</label><input type="number" id="to" min="10" max="3600" value="${esc(cur.claude_timeout_s)}"></div>
       <p class="faint">Hiện là ${fmtNum(minutes)} phút. Từ 10 đến 3.600 giây.</p></section>
@@ -53,7 +56,7 @@ export async function render(ctx, el) {
       <p id="up-msg" class="muted" aria-live="polite"></p>
       <p class="faint">Cập nhật tải bản mới từ trang phát hành của repo trên GitHub, kiểm mã SHA-256 rồi thay file exe và mở lại app. Dữ liệu, cài đặt và model giữ nguyên.</p></section>
     <section class="card col" aria-labelledby="ab-h"><h2 id="ab-h">Giới thiệu</h2>
-      <p class="muted">UGC Studio, bản đợt 1. Ghi công: LumReels (MIT), viet-nhu-nguoi (MIT), humanizer (MIT). Font Be Vietnam Pro và Nunito theo giấy phép SIL OFL. Giấy phép từng model xem ở màn Kiểm tra máy.</p></section>
+      <p class="muted">UGC Studio (${esc(versionBanner(ctx.version && ctx.version.version) || "bản phát hành")}). Ghi công: LumReels (MIT), viet-nhu-nguoi (MIT), humanizer (MIT). Font Be Vietnam Pro và Nunito theo giấy phép SIL OFL. Giấy phép từng model xem ở màn Kiểm tra máy.</p></section>
   </div>`;
   const upMsg = el.querySelector("#up-msg"), upBtn = el.querySelector("#up-install"), upChk = el.querySelector("#up-check");
   const canUpdate = !!(ctx.version && ctx.version.can_update);
@@ -179,15 +182,18 @@ export async function render(ctx, el) {
 
   // ---------- Claude: chế độ đăng nhập (Đợt 5) ----------
   const clState = el.querySelector("#cl-state"), clMsg = el.querySelector("#cl-msg"), clKey = el.querySelector("#cl-key");
+  const clKeyBox = el.querySelector("#cl-keybox");
   const clSave = el.querySelector("#cl-save"), clDel = el.querySelector("#cl-del");
   const clRadios = () => el.querySelectorAll('input[name="cmode"]');
   const clErr = (text) => { clMsg.textContent = ""; if (text) clMsg.append(h("div", { class: "alert", role: "alert" }, text)); };
   const clNote = (text) => { clMsg.textContent = ""; if (text) clMsg.append(h("p", { class: "faint", role: "status", style: "margin:0" }, text)); };
-  let auth = null, clBusy = true;   // bận tới khi đọc xong trạng thái; khóa mọi nút trong lúc gọi app
+  let auth = null, clBusy = true, pendingKeyMode = false;
   const drawAuth = () => {
     clState.textContent = auth ? authLine(auth) : "Đang đọc...";
     const mode = auth && !auth.error ? auth.mode : "cli";
-    clRadios().forEach((r) => { r.checked = r.value === mode; r.disabled = clBusy; });
+    const showMode = pendingKeyMode && mode === "cli" ? "api_key" : mode;
+    clRadios().forEach((r) => { r.checked = r.value === showMode; r.disabled = clBusy; });
+    clKeyBox.hidden = showMode !== "api_key";
     clSave.disabled = clBusy;
     clDel.disabled = clBusy || !(auth && auth.has_key);
   };
@@ -201,11 +207,13 @@ export async function render(ctx, el) {
 
   clRadios().forEach((r) => r.addEventListener("change", () => {
     if (r.value === "api_key" && !(auth && auth.has_key)) {
+      pendingKeyMode = true;
       clErr("Nhập API key rồi bấm Lưu key để chuyển sang chế độ này.");
       drawAuth();
       clKey.focus();
       return;
     }
+    pendingKeyMode = false;
     clWork(async () => {
       clErr("");
       const res = await call("set_settings", { claude_mode: r.value });

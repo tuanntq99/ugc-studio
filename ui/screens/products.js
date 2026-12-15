@@ -36,7 +36,7 @@ export async function render(ctx, el) {
         <div class="slot sq" data-thumb="${esc(x.id)}" style="overflow:hidden;cursor:pointer" aria-hidden="true">${esc((x.name || "?").trim().charAt(0).toUpperCase())}</div>
         <h3 style="overflow-wrap:anywhere;cursor:pointer" data-open="${esc(x.id)}">${esc(x.name)}</h3>
         <div class="row wrap"><span class="muted">${esc(x.category || "Chưa có ngành")}</span><span class="chip">${counts[x.id] || 0} video</span></div>
-        <div class="row"><button type="button" class="btn-sm grow" data-edit="${esc(x.id)}">Xem / Sửa</button><button type="button" class="btn-sm grow" data-new="${esc(x.id)}">Video mới</button></div>
+        <div class="row" style="margin-top:auto"><button type="button" class="btn-ghost btn-sm grow" data-edit="${esc(x.id)}">Xem / Sửa</button><button type="button" class="btn btn-sm grow" data-new="${esc(x.id)}" style="min-height:44px">Video mới</button></div>
       </article>`).join("")}</div>`;
     list.querySelectorAll("[data-new]").forEach((b) => b.addEventListener("click", () => { ctx.resetWizard({ product: b.dataset.new, step1Done: true }); ctx.go("#new/3a"); }));
     list.querySelectorAll("[data-edit]").forEach((b) => b.addEventListener("click", () => openDetail(b.dataset.edit)));

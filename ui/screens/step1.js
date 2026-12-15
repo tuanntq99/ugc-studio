@@ -125,7 +125,17 @@ export function render(ctx, wiz) {
     if (r.error) { imgErr(r.error.message); return; }
     for (const im of r.images || []) {
       if (s1.images.length >= MAX_IMAGES) { imgErr(`Tối đa ${MAX_IMAGES} ảnh`); break; }
-      s1.images.push({ token: im.token, name: im.name, blob: null });
+      const item = { token: im.token, name: im.name, blob: null };
+      s1.images.push(item);
+      ctx.api.stage_picked(im.token).then((stg) => {
+        if (!stg || stg.error || !stg.image) return null;
+        return loadImage(ctx.api, stg.image, "tmp");
+      }).then((loaded) => {
+        if (loaded && loaded.data_url && document.body.contains(zone)) {
+          item.blob = loaded.data_url;
+          drawThumbs();
+        }
+      });
     }
     drawThumbs();
   });

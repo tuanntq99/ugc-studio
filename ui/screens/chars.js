@@ -62,6 +62,7 @@ export async function render(ctx, el) {
   const st = {
     lib,
     cid: initialCid,
+    tab: "views",
     chDetail: null,
     editingInfo: false,
     cv: null,
@@ -165,7 +166,17 @@ function draw(ctx, body, st) {
       </button>`).join("")
     : `<p class="faint" style="padding:8px 4px">Chưa có nhân vật nào.</p>`;
 
-  const mainCols = ch ? `${charSectionHtml(ch, det, st)}${voiceLockedHtml(ch, cv, locked, lockedName, mb, isDirty, st)}` : emptyCharsHtml();
+  const voiceLibHtml = `<section class="card col" aria-labelledby="lb-h">
+      <div class="row" style="align-items:center"><h2 id="lb-h" class="grow">Thư viện giọng</h2><button type="button" class="btn-ghost" id="add">+ Thêm giọng mẫu</button></div>
+      ${rows ? `<div>${rows}</div>` : `<div class="drop"><p class="muted">Chưa có giọng mẫu nào.</p></div>`}
+      ${ch ? `<div class="col" style="gap:4px"><label class="lbl" for="line">Câu đọc thử</label><input type="text" id="line" maxlength="300" value="${esc(st.line)}"></div>
+        <p class="faint">Đọc thử: ${esc(hint)}, có thể Hủy. Không ghi gì vào nhân vật cho tới khi bấm Khóa.</p>
+        <div id="trial-msg">${st.msg}</div>`
+        : `<p class="faint">Bạn có thể nghe hoặc thêm giọng mẫu trước khi tạo nhân vật.</p>`}
+    </section>`;
+
+  const voiceCombined = `${voiceLockedHtml(ch, cv, locked, lockedName, mb, isDirty, st)}${voiceLibHtml}`;
+  const mainCols = ch ? charSectionHtml(ch, det, st, voiceCombined, locked, lockedName) : `${emptyCharsHtml()}${voiceLibHtml}`;
 
   body.innerHTML = `<div class="vc-grid">
     <nav class="card col" aria-label="Nhân vật" style="padding:10px;gap:8px">
@@ -175,14 +186,6 @@ function draw(ctx, body, st) {
     </nav>
     <div class="col" style="gap:20px">
       ${mainCols}
-      <section class="card col" aria-labelledby="lb-h">
-        <div class="row" style="align-items:center"><h2 id="lb-h" class="grow">Thư viện giọng</h2><button type="button" class="btn-ghost" id="add">+ Thêm giọng mẫu</button></div>
-        ${rows ? `<div>${rows}</div>` : `<div class="drop"><p class="muted">Chưa có giọng mẫu nào.</p></div>`}
-        ${ch ? `<div class="col" style="gap:4px"><label class="lbl" for="line">Câu đọc thử</label><input type="text" id="line" maxlength="300" value="${esc(st.line)}"></div>
-          <p class="faint">Đọc thử: ${esc(hint)}, có thể Hủy. Không ghi gì vào nhân vật cho tới khi bấm Khóa.</p>
-          <div id="trial-msg">${st.msg}</div>`
-          : `<p class="faint">Bạn có thể nghe hoặc thêm giọng mẫu trước khi tạo nhân vật.</p>`}
-      </section>
     </div></div>`;
 
   hydrateImages(ctx, body);
@@ -197,11 +200,18 @@ function emptyCharsHtml() {
   </section>`;
 }
 
-function charSectionHtml(ch, det, st) {
+function charSectionHtml(ch, det, st, voiceCombinedHtml, locked, lockedName) {
   if (!det) {
     return `<section class="card col" aria-labelledby="ch-views-h"><h2 id="ch-views-h">${esc(ch.name)}</h2><div class="alert" role="alert">Không đọc được hồ sơ nhân vật.</div></section>`;
   }
   const vs = viewSummary(det.views);
+  const mediaCount = (det.locations || []).length + (det.keyframes || []).length;
+  const tabBar = `<div class="tabs" role="tablist" aria-label="Mục hồ sơ nhân vật">
+    <button type="button" class="tab" role="tab" data-tab="views" aria-selected="${st.tab === "views"}">Ảnh các hướng (${vs.present}/${vs.total})</button>
+    <button type="button" class="tab" role="tab" data-tab="media" aria-selected="${st.tab === "media"}">Bối cảnh &amp; Khung đầu (${mediaCount})</button>
+    <button type="button" class="tab" role="tab" data-tab="voice" aria-selected="${st.tab === "voice"}">Giọng nói${locked ? ` · ${esc(lockedName || "đã khóa")}` : " (chưa khóa)"}</button>
+  </div>`;
+
   const viewsHtml = det.views.map((v) => `
     <div class="ch-vcard" data-vkey="${esc(v.key)}">
       <div class="ch-vframe" ${v.exists && v.rel ? `data-img-rel="${esc(v.rel)}" data-img-alt="${esc(v.label)}" data-preview-title="${esc(v.label)}"` : ""}>${v.exists ? "Đang tải…" : "Chưa có"}</div>
@@ -263,21 +273,31 @@ function charSectionHtml(ch, det, st) {
       </div>
     </div>` : "";
 
+  const tabBody = st.tab === "views"
+    ? `<div class="col" style="gap:8px"><span class="lbl">Ảnh nhân vật theo các hướng (bấm vào ảnh để phóng to)</span><div class="ch-vgrid">${viewsHtml}</div></div>`
+    : st.tab === "media"
+      ? `<div class="col" style="gap:14px">
+          <div class="col" style="gap:8px">
+            <div class="row" style="align-items:center"><span class="lbl grow">Bối cảnh quay</span><button type="button" class="btn-ghost btn-sm" id="add-loc">+ Thêm bối cảnh</button></div>
+            ${locsHtml}
+          </div>
+          <div class="col" style="gap:8px"><span class="lbl">Khung đầu đã ghép</span>${kfHtml}${sheetsHtml}</div>
+        </div>`
+      : `<div class="col" style="gap:16px">${voiceCombinedHtml}</div>`;
+
   return `<section class="card col" aria-labelledby="ch-views-h">
     <div class="row wrap" style="align-items:center;gap:8px">
       <h2 id="ch-views-h" class="grow">${esc(det.name)}</h2>
+      <span class="chip">${det.gender === "male" ? "Nam" : "Nữ"}</span>
       <span class="chip">${esc(det.id)}</span>
       <span class="chip" id="ch-view-count">${vs.present}/${vs.total} hướng</span>
       <button type="button" class="btn-ghost btn-sm" id="ch-edit-btn">${st.editingInfo ? "Đóng sửa" : "Sửa thông tin"}</button>
     </div>
-    <p class="muted">${det.gender === "male" ? "Nam" : "Nữ"} · ${esc(det.look || "Chưa có mô tả ngoại hình")}${det.note ? ` · ${esc(det.note)}` : ""}</p>
+    ${det.note ? `<p class="muted">${esc(det.note)}</p>` : ""}
+    ${det.look ? `<details class="faint"><summary style="cursor:pointer">Prompt ngoại hình (tiếng Anh)</summary><p style="margin-top:4px">${esc(det.look)}</p></details>` : ""}
     ${editForm}
-    <div class="col" style="gap:8px"><span class="lbl">Ảnh nhân vật theo các hướng (bấm vào ảnh để phóng to)</span><div class="ch-vgrid">${viewsHtml}</div></div>
-    <div class="col" style="gap:8px">
-      <div class="row" style="align-items:center"><span class="lbl grow">Bối cảnh quay</span><button type="button" class="btn-ghost btn-sm" id="add-loc">+ Thêm bối cảnh</button></div>
-      ${locsHtml}
-    </div>
-    <div class="col" style="gap:8px"><span class="lbl">Khung đầu đã ghép</span>${kfHtml}${sheetsHtml}</div>
+    ${tabBar}
+    ${tabBody}
   </section>`;
 }
 
@@ -345,7 +365,13 @@ function wire(ctx, body, st, ch) {
     await loadChar(ctx, st);
     draw(ctx, body, st);
   }));
-  $("#add").addEventListener("click", () => addDialog(ctx, st, () => refresh(ctx, body, st)));
+  body.querySelectorAll("[data-tab]").forEach((t) => t.addEventListener("click", () => {
+    if (st.tab === t.dataset.tab) return;
+    st.tab = t.dataset.tab;
+    draw(ctx, body, st);
+  }));
+  const addVoiceBtn = $("#add");
+  if (addVoiceBtn) addVoiceBtn.addEventListener("click", () => addDialog(ctx, st, () => refresh(ctx, body, st)));
   body.querySelectorAll(".vc-row").forEach((row) => {
     const name = row.dataset.v;
     row.querySelector('[data-k="play"]').addEventListener("click", () => play(ctx, "voice", name));
@@ -433,7 +459,7 @@ function wire(ctx, body, st, ch) {
     await refresh(ctx, body, st);
   });
 
-  if (!hasLockedVoice(st.cv)) return;
+  if (st.tab !== "voice" || !hasLockedVoice(st.cv)) return;
   $("#lk-play").addEventListener("click", () => play(ctx, "char", null, st.cid));
   body.querySelectorAll('input[name="pick"]').forEach((r) => r.addEventListener("change", () => { st.cur.pick = r.value; draw(ctx, body, st); }));
   const spd = $("#spd");

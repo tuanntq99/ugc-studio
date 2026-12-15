@@ -28,8 +28,11 @@ export async function render(ctx, wiz) {
 
   const selChar = h("select", { id: "char", "aria-label": "Nhân vật" });
   const selLoc = h("select", { id: "loc", "aria-label": "Bối cảnh" });
-  const go = h("button", { type: "button", class: "btn", id: "suggest" }, "Gợi ý hướng kể");
-  const err = h("div", { class: "alert", role: "alert", id: "err3a", hidden: true });
+  const go = h("button", { type: "button", class: "btn", id: "suggest" }, s3.angles ? "Gợi ý lại" : "Gợi ý hướng kể");
+  const goChars = h("button", { type: "button", class: "btn-ghost btn-sm", hidden: true, onclick: () => ctx.go("#chars") }, "Mở Nhân vật & Giọng");
+  const err = h("div", { class: "alert row wrap", role: "alert", id: "err3a", hidden: true, style: "gap:10px;align-items:center" });
+  const errTxt = h("span", { class: "grow" });
+  err.append(errTxt, goChars);
   const jobhost = h("div", { id: "jobhost" });
   const cards = h("div", { class: "col", id: "angles", role: "group", "aria-label": "Các hướng kể" });
   const editor = h("section", { class: "card col", id: "angle-edit", "aria-label": "Sửa hướng đã chọn", hidden: true });
@@ -37,11 +40,15 @@ export async function render(ctx, wiz) {
     h("div", { class: "row wrap" },
       h("div", { class: "grow" }, h("label", { class: "lbl", htmlFor: "char" }, "Nhân vật"), selChar),
       h("div", { class: "grow" }, h("label", { class: "lbl", htmlFor: "loc" }, "Bối cảnh"), selLoc)),
-    h("div", { class: "row wrap" }, go, h("span", { class: "faint", id: "kfhint" })), jobhost);
+    h("div", { class: "row wrap" }, go, h("span", { class: "faint", id: "kfhint" }, "Chọn nhân vật và bối cảnh rồi bấm Gợi ý hướng kể.")), jobhost);
   wiz.main.append(pick, err, cards, editor);
   wiz.aside.textContent = "Claude đề xuất 2–3 hướng kể dựa trên facts của sản phẩm. Bạn là người chọn; có thể sửa hook và dàn ý trước khi viết storyboard. Không dùng lời chứng thực giả.";
 
-  const showErr = (m) => { err.textContent = m || ""; err.hidden = !m; };
+  const showErr = (m, { charsLink = false } = {}) => {
+    errTxt.textContent = m || "";
+    goChars.hidden = !charsLink;
+    err.hidden = !m;
+  };
   if (s3.charsError) showErr(s3.charsError);
 
   function fillSelects() {
@@ -121,8 +128,7 @@ export async function render(ctx, wiz) {
   go.addEventListener("click", () => { go.textContent = "Gợi ý lại"; suggest(); });
 
   fillSelects();
-  if (!s3.chars.length) { showErr(s3.charsError || "Chưa có nhân vật nào trong thư mục dữ liệu."); return; }
-  if (!s3.location) { showErr("Nhân vật chưa có bối cảnh hợp lệ."); return; }
+  if (!s3.chars.length) { showErr(s3.charsError || "Chưa có nhân vật nào. Hãy tạo nhân vật trước khi làm video.", { charsLink: true }); return; }
+  if (!s3.location) { showErr("Nhân vật chưa có bối cảnh. Hãy thêm ít nhất 1 ảnh bối cảnh ở Nhân vật & Giọng.", { charsLink: true }); return; }
   if (s3.angles) { go.textContent = "Gợi ý lại"; drawAngles(); wiz.refresh(); }
-  else suggest().then(() => { go.textContent = "Gợi ý lại"; });
 }

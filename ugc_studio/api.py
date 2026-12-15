@@ -355,6 +355,34 @@ class Api:
         p = store.save_product(pid, d, overwrite=True)
         return {"ok": True, "product": d, "path": _rel(p, paths.DATA_ROOT)}
 
+    def _video_thumb(self, d: dict) -> str | None:
+        """Ảnh đại diện tương đối DATA_ROOT cho thẻ video (keyframe đầu tiên nếu có, không thì ảnh sản phẩm)."""
+        pid, cid, loc = d.get("product"), d.get("char"), d.get("location")
+        if isinstance(cid, str) and SKU_KEY.match(cid) and isinstance(loc, str) and SKU_KEY.match(loc):
+            for s in d.get("shots") or []:
+                kf = s.get("keyframe") if isinstance(s, dict) else None
+                if not isinstance(kf, str) or not SKU_KEY.match(kf):
+                    continue
+                cand = (
+                    paths.DATA_ROOT / "chars" / cid / "keyframes" / loc / "free.png"
+                    if kf == "free"
+                    else (paths.DATA_ROOT / "chars" / cid / "keyframes" / loc / str(pid) / f"{kf}.png" if pid else None)
+                )
+                if cand and cand.is_file():
+                    return _rel(cand, paths.DATA_ROOT)
+        if isinstance(pid, str) and SLUG.match(pid):
+            try:
+                prod = self._product(pid)
+                first = next(iter((prod.get("skus") or {}).values()), None)
+                if isinstance(first, dict):
+                    for k in ("compose_ref", "ref"):
+                        rel = first.get(k)
+                        if rel and (paths.DATA_ROOT / rel).is_file():
+                            return Path(rel).as_posix()
+            except ApiError:
+                pass
+        return None
+
     @_safe
     def list_videos(self):
         out = []
@@ -367,6 +395,7 @@ class Api:
                 continue
             out.append({"id": f.parent.name, "product": d.get("product"), "char": d.get("char"),
                         "location": d.get("location"), "path": _rel(f, paths.DATA_ROOT),
+                        "thumb": self._video_thumb(d),
                         "policy": self._policy_label(f.parent), "platforms": policy.load_platforms(f.parent)})
         return {"videos": out}
 
@@ -2227,6 +2256,31 @@ class Api:
 
 
     # ---- việc nền / phiên ----
+    @_safe
+    def active_jobs(self):
+        """Danh sách các việc nền đang chạy (render, tải model, kiểm policy, giọng, Claude)."""
+        jobs = []
+        rvid = render.RUNNER.active_vid()
+        if rvid:
+            jobs.append({"kind": "render", "id": rvid, "label": f"Đang render / ghép ảnh {rvid}"})
+        with self._dl_lock:
+            dls = list(self._downloads.items())
+        for mid, dl in dls:
+            jid = dl.get("job")
+            if not jid or self.jobs.status(jid)["state"] in ("queued", "running"):
+                jobs.append({"kind": "download", "id": mid, "label": f"Đang tải model {mid}"})
+        for vid, jid in list(self._policy_jobs.items()):
+            if self.jobs.status(jid)["state"] in ("queued", "running"):
+                jobs.append({"kind": "policy", "id": vid, "label": f"Đang kiểm policy {vid}"})
+        if self._trial_job and self._trial_job != "pending":
+            if self.jobs.status(self._trial_job)["state"] in ("queued", "running"):
+                jobs.append({"kind": "voice", "id": "", "label": "Đang đọc thử / tạo câu mẫu giọng"})
+        for jid in list(self._session_jobs):
+            st = self.jobs.status(jid)
+            if st["state"] in ("queued", "running"):
+                jobs.append({"kind": "claude", "id": "", "label": st.get("step") or "Đang phân tích với Claude"})
+        return {"jobs": jobs}
+
     @_safe
     def job_status(self, job_id):
         return self.jobs.status(job_id)
