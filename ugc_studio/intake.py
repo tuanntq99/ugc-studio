@@ -90,6 +90,8 @@ def build_product(pid: str, research: dict, sku_assets: dict) -> dict:
             e["compose_ref"] = a["compose_ref"]
             if d.get("compose"):
                 e["compose"] = d["compose"]
+        if "bg_cleaned" in a:
+            e["bg_cleaned"] = bool(a["bg_cleaned"])
         skus[sku] = e
     p = {"id": pid, "name": research["name"], "category": cat, "look": research["look"],
          "can_stand": bool(research.get("can_stand", True)),
