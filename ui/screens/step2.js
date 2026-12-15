@@ -5,7 +5,8 @@ import { createBoxEditor, BOX_COLORS } from "../lib/boxeditor.js";
 import { chipEditor } from "../lib/chipeditor.js";
 import { ask } from "../lib/dialog.js";
 import { isSkuKey, suggestSkuKey } from "../lib/ids.js";
-import { loadImage } from "../lib/img.js";
+import { clearImageCache, loadImage } from "../lib/img.js";
+import { bgToggleLabel } from "../lib/productfmt.js";
 
 export const newS2 = (pid, images) => ({
   pid, images, cur: 0, det: {}, boxes: [], nextId: 1, phase: "pick", skus: null, research: null, product: null, edits: null, info: {},
@@ -197,7 +198,7 @@ export function render(ctx, wiz) {
       r = await ctx.api.save_skus(pid, skus, true);
     }
     if (r.error) { $("err-pick").textContent = r.error.message; validateKeys(); return; }
-    s2.skus = r.skus; s2.phase = "saved"; s2.research = null; s2.product = null; s2.edits = null;
+    s2.skus = r.skus; s2.cleaned = r.cleaned || {}; s2.phase = "saved"; s2.research = null; s2.product = null; s2.edits = null;
     ctx.markSaved();
     drawSaved(); drawInfo();
     await runResearch();
@@ -215,7 +216,8 @@ export function render(ctx, wiz) {
     if (pv.error) { s2.researchErr = pv.error.message; drawSaved(); return; }
     s2.product = pv.product;
     s2.edits = {
-      name: pv.product.name, category: pv.product.category, facts: [...pv.product.facts.items],
+      name: pv.product.name, category: pv.product.category, can_stand: pv.product.can_stand !== false,
+      facts: [...pv.product.facts.items],
       banned: [...pv.product.banned_phrases], promo: [...pv.product.promo.items], disclaimer: pv.product.disclaimer || "",
     };
     ctx.markSaved();
@@ -240,16 +242,38 @@ export function render(ctx, wiz) {
       row.style.alignItems = "flex-start";
       const th = document.createElement("img");
       th.className = "sku-th"; th.alt = `Ảnh vuông 1x1 của ${key}`;
+      const thRef = document.createElement("img");
+      thRef.className = "sku-th"; thRef.alt = `Ảnh đã cắt của ${key}`;
       const info = document.createElement("div");
       info.className = "grow col"; info.style.gap = "4px";
       const noun = s2.research && s2.research.skus[key] ? s2.research.skus[key].noun : null;
+      let cleaned = Boolean(s2.cleaned && s2.cleaned[key]);
       info.innerHTML = `<b class="mono" data-k="k"></b><span class="muted" data-k="n"></span><span class="faint mono" data-k="p"></span>`;
       info.querySelector('[data-k="k"]').textContent = key;
       info.querySelector('[data-k="n"]').textContent = noun ? `Gọi là: ${noun}` : "Đang chờ Claude đặt tên gọi…";
-      info.querySelector('[data-k="p"]').textContent = a.compose_ref;
+      info.querySelector('[data-k="p"]').textContent = `${a.ref} · ${cleaned ? "đã tách nền trắng" : "ảnh gốc"}`;
+      const bgBtn = document.createElement("button");
+      bgBtn.type = "button"; bgBtn.className = "btn-sm btn-ghost"; bgBtn.style.alignSelf = "flex-start";
+      bgBtn.textContent = bgToggleLabel(cleaned);
+      bgBtn.addEventListener("click", async () => {
+        bgBtn.disabled = true;
+        const tr = await ctx.api.toggle_sku_bg(pid, key, !cleaned);
+        bgBtn.disabled = false;
+        if (!tr || tr.error) { ctx.toast((tr && tr.error && tr.error.message) || "Không đổi được nền ảnh."); return; }
+        cleaned = !!tr.cleaned;
+        if (!s2.cleaned) s2.cleaned = {};
+        s2.cleaned[key] = cleaned;
+        clearImageCache();
+        loadImage(ctx.api, a.compose_ref, "data").then((r) => { if (r && r.data_url) th.src = r.data_url; });
+        loadImage(ctx.api, a.ref, "data").then((r) => { if (r && r.data_url) thRef.src = r.data_url; });
+        info.querySelector('[data-k="p"]').textContent = `${a.ref} · ${cleaned ? "đã tách nền trắng" : "ảnh gốc"}`;
+        bgBtn.textContent = bgToggleLabel(cleaned);
+      });
+      info.append(bgBtn);
       if (b) { const w = sizeWarning(b.box); if (w) { const al = document.createElement("div"); al.className = "alert warn"; al.textContent = w; info.append(al); } }
-      row.append(th, info);
+      row.append(thRef, th, info);
       list.append(row);
+      loadImage(ctx.api, a.ref, "data").then((r) => { if (r && r.data_url) thRef.src = r.data_url; });
       loadImage(ctx.api, a.compose_ref, "data").then((r) => { if (r && r.data_url) th.src = r.data_url; });
     }
     if (s2.researchErr) {
@@ -276,6 +300,7 @@ export function render(ctx, wiz) {
     a.innerHTML = `<div class="col">
       <div><label class="lbl" for="e-name">Tên sản phẩm</label><input type="text" id="e-name"></div>
       <div><label class="lbl" for="e-cat">Ngành</label><input type="text" id="e-cat"></div>
+      <label class="row" style="gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="e-stand"><span>Sản phẩm tự đứng được trên mặt bàn</span></label>
       <div id="c-facts"></div>
       <p class="faint" id="f-src"></p>
       <div id="c-ban"></div>
@@ -287,9 +312,10 @@ export function render(ctx, wiz) {
       <div class="err" id="err-commit" role="alert"></div>
     </div>`;
     const q = (id) => a.querySelector("#" + id);
-    q("e-name").value = e.name; q("e-cat").value = e.category; q("e-dis").value = e.disclaimer;
+    q("e-name").value = e.name; q("e-cat").value = e.category; q("e-stand").checked = e.can_stand !== false; q("e-dis").value = e.disclaimer;
     q("e-name").addEventListener("input", () => { e.name = q("e-name").value; });
     q("e-cat").addEventListener("input", () => { e.category = q("e-cat").value; });
+    q("e-stand").addEventListener("change", () => { e.can_stand = q("e-stand").checked; });
     q("e-dis").addEventListener("input", () => { e.disclaimer = q("e-dis").value; });
     chipEditor(q("c-facts"), { id: "facts", label: "Facts (chỉ ý có thật trên nhãn / trang chính thức)", items: e.facts, onChange: (l) => { e.facts = l; } });
     q("f-src").textContent = s2.product.facts.source ? `Nguồn facts: ${s2.product.facts.source}` : "";
@@ -311,6 +337,7 @@ export function render(ctx, wiz) {
     const p = JSON.parse(JSON.stringify(s2.product));
     p.name = e.name.trim() || p.name;
     p.category = e.category.trim() || p.category;
+    p.can_stand = e.can_stand !== false;
     p.facts.items = [...e.facts];
     p.banned_phrases = [...e.banned];
     p.promo.items = [...e.promo];

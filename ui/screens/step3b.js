@@ -297,7 +297,7 @@ export async function render(ctx, wiz) {
 
   // ---------- sửa cấu trúc ----------
   addBtn.addEventListener("click", () => {
-    const pose = (opt.poses.find((p) => p.has_keyframe) || {}).name || "";
+    const pose = (opt.poses.find((p) => p.has_keyframe) || opt.poses[0] || {}).name || "";
     sb().shots = { ...sb().shots, shots: addShot(sb().shots.shots, pose) };
     sb().sel = sb().shots.shots.length - 1;
     drawTable(); drawTimeline(); drawPanel(); touch(); drawSummary();
