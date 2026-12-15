@@ -985,8 +985,11 @@ class Api:
 
     @_safe
     def list_chars(self):
-        """-> {"chars": [{id, name, note, locations, thumb}]} từ DATA_ROOT/chars/<id>/char.json."""
-        return {"chars": chars_mod.list_chars()}
+        """-> {"chars": [{id, name, locations: [tên bối cảnh]}]} từ DATA_ROOT/chars/<id>/char.json."""
+        return {"chars": [
+            {"id": c["id"], "name": c["name"], "locations": c["locations"]}
+            for c in chars_mod.list_chars()
+        ]}
 
     def _image_token(self, tok, what: str = "ảnh") -> Path:
         p = self._picked.get(tok) if isinstance(tok, str) else None
@@ -1417,7 +1420,7 @@ class Api:
     @_safe
     def voice_library(self):
         chars = []
-        for c in self.list_chars().get("chars", []):
+        for c in chars_mod.list_chars():
             try:
                 chars.append({"id": c["id"], "name": c["name"], "thumb": c.get("thumb"),
                               "voice": voices.char_voice(c["id"])})
