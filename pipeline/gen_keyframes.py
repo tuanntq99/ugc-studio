@@ -48,9 +48,10 @@ def review_sheet(cand: str, names: list[str], ident: dict) -> str:
         rep = os.path.join(cand, n + "_work", "report.json")
         if os.path.exists(rep):
             r = json.load(open(rep, encoding="utf-8"))
-            crop = img.crop(tuple(r["box"]))
-            crop.thumbnail((W, H))
-            t.paste(crop, (W, 30))
+            if r.get("box"):
+                crop = img.crop(tuple(r["box"]))
+                crop.thumbnail((W, H))
+                t.paste(crop, (W, 30))
             lab += f"  nhãn {r['inliers_before']}->{r['inliers_after']} {r['status']}"
         ImageDraw.Draw(t).text((4, 4), lab, fill="black", font=font)
         tiles.append(t)
@@ -92,7 +93,7 @@ def generate(a, char: dict, loc: dict, prod: dict, sku_name: str, cand: str, pr:
                 f = [i for nd in h["outputs"].values() for i in nd.get("images", [])][0]
                 shutil.copy(os.path.join(COMFY_OUT, f.get("subfolder", ""), f["filename"]), raw)
                 print(f"{n}: ghép {time.time() - t:.0f}s", flush=True)
-                if need:
+                if need and (sku.get("brand_ocr") or "").strip():
                     pr.update(message="sửa nhãn")
                     cmd = [COMFY_PY, "fix_label.py", "--image", raw, "--product-json",
                            ab(f"products/{a.product}/product.json"), "--sku", sku_name, "--seeds", a.label_seeds,
@@ -106,6 +107,8 @@ def generate(a, char: dict, loc: dict, prod: dict, sku_name: str, cand: str, pr:
                     print("   ", lines[-1] if lines else f"LỖI sửa nhãn, bỏ ứng viên {n}: " + r.stderr[-300:], flush=True)
                 else:
                     shutil.copy(raw, out)
+                    if need:
+                        print(f"   bỏ qua sửa nhãn (không có brand_ocr) -> {n}.png", flush=True)
             pr.update(shot=pose, message="xong")
     finally:
         if comfy_up():
