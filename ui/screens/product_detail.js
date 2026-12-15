@@ -1,4 +1,3 @@
-import { esc } from "../esc.js";
 import { ico } from "../icons.js";
 import { fmtNum } from "../format.js";
 import { boxSize, defaultBox, sizeWarning } from "../lib/box.js";

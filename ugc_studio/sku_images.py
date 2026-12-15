@@ -1,7 +1,6 @@
 """Bước ② Asset: kiểm ảnh đầu vào, chép sang thư mục trung tính, khoanh sản phẩm (OWLv2), cắt, tách nền, đệm vuông trắng."""
 from collections import deque
 import json
-import math
 import os
 from statistics import median
 import shutil
