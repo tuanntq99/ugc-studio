@@ -5,6 +5,7 @@
 """
 import base64
 import binascii
+import copy
 import dataclasses
 import functools
 import hashlib
@@ -28,7 +29,7 @@ from . import comfy, hw, intake, keystore, paths, policy, render, schemas, scrip
 from . import chars as chars_mod
 from . import models as models_mod
 from . import patterns as patterns_mod
-from . import install_cfg, pattern_ingest, setup_detect, setup_runner, updater
+from . import install_cfg, pattern_ingest, setup_detect, setup_runner, storage, updater
 from .claude_bridge import MESSAGES, BridgeError, BridgeResult, redact, run_json
 from .validate import check_shots
 from .jobs import JobError, JobRunner
@@ -161,6 +162,7 @@ class Api:
         self._setup_probe: dict = {}    # kết quả dò gần nhất (setup_probe) cho setup_start
         self.draft: dict = {}          # trạng thái phiên; job lỗi không xóa
         self._picked: dict[str, Path] = {}
+        self._picked_dirs: dict[str, Path] = {}
         self._paste_dir: Path | None = None
         self._job_dirs: list[Path] = []
         self._session_jobs: list[str] = []
@@ -394,8 +396,9 @@ class Api:
                 d = json.loads(f.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
-            out.append({"id": f.parent.name, "product": d.get("product"), "char": d.get("char"),
+            out.append({"id": f.parent.name, "name": d.get("product"), "product": d.get("product"), "char": d.get("char"),
                         "location": d.get("location"), "path": _rel(f, paths.DATA_ROOT),
+                        "pattern_id": d.get("pattern_id"),
                         "thumb": self._video_thumb(d),
                         "policy": self._policy_label(f.parent), "platforms": policy.load_platforms(f.parent)})
         return {"videos": out}
@@ -2314,6 +2317,112 @@ class Api:
             return {"pattern": pat}
         except ValueError as e:
             raise ApiError("invalid", str(e))
+
+    @_safe
+    def pick_rea_video_dir(self):
+        import webview
+        if not webview.windows:
+            return {"token": None, "name": None}
+        sel = webview.windows[0].create_file_dialog(webview.FOLDER_DIALOG)
+        if not sel:
+            return {"token": None, "name": None}
+        p = Path(sel[0])
+        tok = uuid.uuid4().hex[:8]
+        self._picked_dirs[tok] = p
+        return {"token": tok, "name": p.name}
+
+    @_safe
+    def ingest_rea_video_token(self, token, slug, category="chung"):
+        if token not in self._picked_dirs:
+            raise ApiError("invalid", "Thư mục chưa được chọn qua hộp thoại")
+        try:
+            ref = pattern_ingest.ingest_rea_video(self._picked_dirs[token], slug, category=category, enforce_root=False)
+            return {"ref": ref}
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+
+    @_safe
+    def synthesize_pattern_from_refs(self, slugs, pid, name, category="chung"):
+        if not isinstance(slugs, list) or not slugs:
+            raise ApiError("invalid", "Cần chọn ít nhất 1 video mẫu")
+        clean_pid = patterns_mod._key(pid, "công thức") if isinstance(pid, str) else None
+        if not clean_pid:
+            raise ApiError("invalid", "Mã công thức không hợp lệ")
+
+        def run(cancel, progress):
+            progress("Claude đang tổng hợp công thức từ các video mẫu")
+            try:
+                pat = pattern_ingest.synthesize_pattern_with_claude(
+                    slugs, clean_pid, str(name or clean_pid), category=category, bridge=self._bridge(cancel)
+                )
+            except ValueError as e:
+                raise ApiError("invalid", str(e))
+            return {"pattern": pat}
+        return {"job": self._start("synth_pattern", run)}
+
+    @_safe
+    def restore_default_patterns(self):
+        restored = patterns_mod.restore_defaults()
+        return {"restored": restored, "patterns": patterns_mod.list_patterns()}
+
+    @_safe
+    def clone_video_hook(self, vid, new_hook=None, pattern_id=None):
+        vdir = self._vid(vid)
+        sf = vdir / "shots.json"
+        if not sf.is_file():
+            raise ApiError("invalid", f"Video '{vid}' chưa có shots.json")
+        try:
+            orig = json.loads(sf.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise ApiError("invalid", "shots.json bị hỏng định dạng JSON")
+        pat = self._load_pattern_opt(pattern_id)
+
+        # Cấp mã mới duy nhất: <vid>-v2, -v3... không vượt 60 ký tự
+        stem = orig.get("id") or vid
+        stem = re.sub(r"-v\d+$", "", str(stem))[:54]
+        n = 2
+        while True:
+            cand = f"{stem}-v{n}"
+            if SLUG.match(cand) and not (paths.DATA_ROOT / "videos" / cand).exists():
+                break
+            n += 1
+
+        cloned = copy.deepcopy(orig)
+        cloned["id"] = cand
+        if pat is not None:
+            cloned["pattern_id"] = pat["id"]
+        shots = cloned.get("shots") or []
+        hook_txt = str(new_hook).strip() if new_hook is not None else ""
+        if hook_txt and shots and isinstance(shots[0], dict):
+            if "vo" in shots[0] and not shots[0].get("line"):
+                shots[0]["vo"] = hook_txt
+            else:
+                shots[0]["line"] = hook_txt
+
+        dst = paths.DATA_ROOT / "videos" / cand / "shots.json"
+        store.atomic_write_json(dst, cloned)
+        return {"vid": cand, "shots": cloned, "path": _rel(dst, paths.DATA_ROOT)}
+
+    # ---- dung lượng & sao lưu ----
+    @_safe
+    def storage_summary(self, days=7):
+        try:
+            return storage.storage_summary(paths.DATA_ROOT, paths.APP_TMP, bak_days=int(days))
+        except (TypeError, ValueError) as e:
+            raise ApiError("invalid", str(e))
+
+    @_safe
+    def cleanup_old_backups(self, days=7):
+        try:
+            return storage.cleanup_old_backups(paths.DATA_ROOT, days=int(days))
+        except (TypeError, ValueError) as e:
+            raise ApiError("invalid", str(e))
+
+    @_safe
+    def open_data_root(self):
+        paths.DATA_ROOT.mkdir(parents=True, exist_ok=True)
+        self._startfile(paths.DATA_ROOT)
+        return {"ok": True}
 
     # ---- việc nền / phiên ----
     @_safe

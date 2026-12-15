@@ -1,5 +1,6 @@
 /** Hàm thuần xử lý danh sách & biểu mẫu Kho công thức kịch bản (Step 3a). */
 
+export const MAX_PROMPT_CHARS = 2000;
 export const SLUG_RE = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/;
 export const PACE_LABELS = { sat: "Sát", gon: "Gọn", vua: "Vừa" };
 export const TYPE_SET = new Set(["talk", "action", "library"]);
@@ -111,5 +112,36 @@ export function validatePatternForm(form) {
       source_refs: sourceRefs,
     },
   };
+}
+
+/** Ước tính số ký tự khi nạp công thức vào prompt Claude (khớp patterns.format_for_prompt). */
+export function estimatePromptLength(form) {
+  const name = String(form?.name || "").trim() || "(chưa đặt tên)";
+  const pace = String(form?.pace_hint || "sat").trim() || "sat";
+  const hooks = Array.isArray(form?.hooks)
+    ? form.hooks
+    : String(form?.hooksText || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  const styleNotes = Array.isArray(form?.style_notes)
+    ? form.style_notes
+    : String(form?.styleText || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  const avoid = Array.isArray(form?.avoid)
+    ? form.avoid
+    : String(form?.avoidText || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  const parsed = Array.isArray(form?.beats)
+    ? { ok: true, beats: form.beats }
+    : parseBeatsText(form?.beatsText || "");
+  const beats = parsed.ok ? parsed.beats : [];
+
+  const lines = [
+    `Công thức tham khảo về nhịp & cách mở bài — "${name}" (CHỈ gợi ý cấu trúc & văn phong; luật policy TikTok Shop, facts, banned_phrases và cấm lời chứng thực giả luôn có ưu tiên CAO HƠN):`,
+    `- Nhịp gợi ý: ${pace}`,
+    "- Khung hook mở bài (thay slot bằng đúng facts của sản phẩm):",
+    ...hooks.map((hk) => `  * ${hk}`),
+    "- Chuỗi nhịp cảnh gợi ý:",
+    ...beats.map((b, i) => `  ${i + 1}. [${b.type} · ${b.dur_range[0]}-${b.dur_range[1]}s · ${b.mood}] (${b.role}): ${b.guide}`),
+  ];
+  if (styleNotes.length) lines.push("- Văn phong: " + styleNotes.join("; "));
+  if (avoid.length) lines.push("- Tránh: " + avoid.join("; "));
+  return lines.join("\n").length;
 }
 

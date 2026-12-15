@@ -96,3 +96,23 @@ def angles(n: int = 3) -> dict:
         "est_s": {"type": "number"},
     }, ["title", "hook", "outline", "why", "est_s"])
     return _obj({"angles": {"type": "array", "minItems": 2, "maxItems": max(2, min(3, n)), "items": ang}}, ["angles"])
+
+
+def pattern() -> dict:
+    """JSON schema cho Claude tổng hợp công thức kịch bản Tầng 2 từ nhiều video mẫu."""
+    beat = _obj({
+        "role": {"type": "string"},
+        "type": {"enum": ["talk", "action", "library"]},
+        "dur_range": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number", "minimum": 1.0, "maximum": 6.0}},
+        "mood": {"enum": ["hoi", "haohung", "nhonhe", "chot"]},
+        "guide": {"type": "string"},
+    }, ["role", "type", "dur_range", "mood", "guide"])
+    return _obj({
+        "name": {"type": "string"},
+        "categories": _strs(),
+        "pace_hint": {"enum": ["vua", "gon", "sat"]},
+        "hooks": {"type": "array", "minItems": 1, "maxItems": 6, "items": {"type": "string"}},
+        "beats": {"type": "array", "minItems": 3, "maxItems": 8, "items": beat},
+        "style_notes": _strs(),
+        "avoid": _strs(),
+    }, ["name", "categories", "pace_hint", "hooks", "beats", "style_notes", "avoid"])

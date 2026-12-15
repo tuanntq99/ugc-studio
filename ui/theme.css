@@ -174,5 +174,15 @@ table.list tr.hl { outline: 3px solid var(--pri); outline-offset: -3px; backgrou
 .doc-ok-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
 .doc-ok-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--surf2); font-size: 14px; font-weight: 700; }
 
+/* cửa sổ hẹp (< 1000 px): thu thanh bên thành cột icon gọn */
+@media (max-width: 1000px) {
+  .side { width: 72px; padding: 14px 8px; align-items: center; }
+  .side .logo { padding: 4px 0 14px; justify-content: center; }
+  .side .brand-txt, .side .nav .grow, .side #app-ver { display: none; }
+  .side .nav { width: 48px; padding: 0; justify-content: center; position: relative; }
+  .side .nav .badge { position: absolute; top: 2px; right: 2px; min-width: 18px; padding: 1px 5px; font-size: 10px; }
+  .page { padding: 20px 16px 32px; }
+}
+
 /* thuộc tính hidden thắng mọi display của .col/.row */
 [hidden] { display: none !important; }

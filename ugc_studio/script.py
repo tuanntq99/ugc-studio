@@ -99,28 +99,36 @@ def _user_prompt(ctx: dict, angle: dict, prev: dict | None, errors: list[dict], 
     return "\n\n".join(parts)
 
 
-def _assemble(data: dict, vid: str, char_id: str, product_id: str, location: str) -> dict:
+def _assemble(data: dict, vid: str, char_id: str, product_id: str, location: str,
+              *, pace: str = DEFAULT_PACE, pattern_id: str | None = None) -> dict:
     shots = []
     for i, s in enumerate(data.get("shots", []), 1):
         s = {k: v for k, v in s.items() if v not in (None, "")}
         s["id"] = f"s{i}"
         shots.append(s)
-    return {"id": vid, "char": char_id, "product": product_id, "location": location, **FIXED, "pace": DEFAULT_PACE,
-            "shots": shots}
+    out = {"id": vid, "char": char_id, "product": product_id, "location": location, **FIXED,
+           "pace": pace if pace in PACE_KEYS else DEFAULT_PACE, "shots": shots}
+    if pattern_id:
+        out["pattern_id"] = pattern_id
+    return out
 
 
 def write_storyboard(ctx: dict, angle: dict, *, vid: str, char_id: str, location: str, product_id: str,
                      fix_once: bool = True, bridge=run_json, log: list | None = None,
                      pattern: dict | None = None) -> StoryboardResult:
     t0 = time.monotonic()
-    schema, system = schemas.storyboard(ctx), system_prompt()
+    pace = pattern.get("pace_hint") if pattern and pattern.get("pace_hint") in PACE_KEYS else DEFAULT_PACE
+    pat_id = pattern.get("id") if pattern else None
+    if pace != DEFAULT_PACE:
+        ctx = {**ctx, "limits": {**ctx["limits"], "total": list(PACE_TOTAL[pace])}}
+    schema, system = schemas.storyboard(ctx), _compose("storyboard.md", pace)
     prev, errors, attempts = None, [], 0
     while True:
         attempts += 1
         r = bridge(_user_prompt(ctx, angle, prev, errors, pattern=pattern), schema, system=system)
         if not r.ok:
             return StoryboardResult(prev, errors, attempts, time.monotonic() - t0, f"{r.kind}: {r.error}")
-        prev = _assemble(r.data, vid, char_id, product_id, location)
+        prev = _assemble(r.data, vid, char_id, product_id, location, pace=pace, pattern_id=pat_id)
         items = check_shots(prev)
         errors = [i for i in items if i["level"] == "error"]
         if log is not None:
@@ -151,11 +159,12 @@ def _ctx_json(ctx: dict) -> str:
 
 
 def suggest_angles(ctx: dict, *, n: int = 3, pattern: dict | None = None, bridge=run_json):
+    pace = pattern.get("pace_hint") if pattern and pattern.get("pace_hint") in PACE_KEYS else DEFAULT_PACE
     if pattern is not None:
         prompt = f"{_ctx_json(ctx)}\n\n{patterns.format_for_prompt(pattern)}\n\nĐề xuất {max(2, min(3, n))} hướng kể."
     else:
         prompt = f"{_ctx_json(ctx)}\n\nĐề xuất {max(2, min(3, n))} hướng kể."
-    return bridge(prompt, schemas.angles(n), system=_compose("angles.md"), tools=())
+    return bridge(prompt, schemas.angles(n), system=_compose("angles.md", pace), tools=())
 
 
 def rewrite_shot(ctx: dict, shots: dict, shot_id: str, hint: str, *, bridge=run_json):

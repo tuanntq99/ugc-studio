@@ -80,7 +80,7 @@ function draftHtml() {
 
 function nav(route, cur, icon, label, extra = "") {
   const c = cur === route ? ' aria-current="page"' : "";
-  return `<a class="nav" href="#${route}"${c}>${ico(icon)}<span class="grow">${label}</span>${extra}</a>`;
+  return `<a class="nav" href="#${route}" title="${esc(label)}"${c}>${ico(icon)}<span class="grow">${label}</span>${extra}</a>`;
 }
 
 function shell(route) {
@@ -88,7 +88,7 @@ function shell(route) {
   const cur = route === "new" ? "videos" : route;
   root.innerHTML = `
   <nav class="side" aria-label="Chính">
-    <a class="logo" href="#home"><i aria-hidden="true">U</i>UGC Studio</a>
+    <a class="logo" href="#home" title="UGC Studio"><i aria-hidden="true">U</i><span class="brand-txt">UGC Studio</span></a>
     ${nav("home", cur, "home", "Trang chủ")}
     ${nav("products", cur, "box", "Sản phẩm")}
     ${nav("videos", cur, "video", "Video")}

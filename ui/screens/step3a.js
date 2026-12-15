@@ -1,5 +1,5 @@
 import { h } from "../lib/dom.js";
-import { PACE_LABELS, beatSummary, formatBeatsText, rankPatternsForCategory, validatePatternForm } from "../lib/patternfmt.js";
+import { MAX_PROMPT_CHARS, PACE_LABELS, beatSummary, estimatePromptLength, formatBeatsText, rankPatternsForCategory, validatePatternForm } from "../lib/patternfmt.js";
 
 /** Tên chung cho state bước ③: chọn nhân vật/bối cảnh, công thức kịch bản, hướng kể. */
 export const newS3 = (pid) => ({
@@ -182,15 +182,25 @@ export async function render(ctx, wiz) {
   function openPatternModal() {
     const pats = s3.patterns || [];
     const cur = pats.find((p) => p.id === s3.patternId) || null;
-    const ov = ctx.dialog(`<div role="dialog" aria-labelledby="pat-dlg-h" class="card col" style="max-width:680px;width:calc(100% - 32px);max-height:90vh;overflow:auto">
-      <div class="row" style="align-items:center">
+    const ov = ctx.dialog(`<div role="dialog" aria-labelledby="pat-dlg-h" class="card col" style="max-width:700px;width:calc(100% - 32px);max-height:90vh;overflow:auto">
+      <div class="row wrap" style="align-items:center;gap:8px">
         <h2 id="pat-dlg-h" class="grow">Kho công thức kịch bản</h2>
+        <span id="pat-char-count" class="chip">0 / ${MAX_PROMPT_CHARS} ký tự</span>
+        <button type="button" class="btn-ghost btn-sm" id="pat-restore">Khôi phục mẫu mặc định</button>
         <button type="button" class="btn-ghost btn-sm" id="pat-new">+ Mẫu mới</button>
       </div>
       <div id="pat-list" class="row wrap" style="gap:6px"></div>
-      <div id="pat-ref-bar" class="row wrap" style="gap:8px;align-items:center" hidden>
-        <select id="pat-ref-sel" aria-label="Video mẫu từ rea-video" class="grow"></select>
-        <button type="button" class="btn-ghost btn-sm" id="pat-draft-ref">Tạo nháp từ video mẫu</button>
+      <div id="pat-ref-bar" class="card flat col" style="padding:10px;gap:8px;background:var(--surf2)">
+        <div class="row wrap" style="align-items:center;gap:8px">
+          <strong class="grow" style="font-size:13px">Video mẫu từ rea-video (analysis/refs/)</strong>
+          <button type="button" class="btn-ghost btn-sm" id="pat-pick-ref">+ Nạp thư mục rea-video</button>
+        </div>
+        <div id="pat-ref-checks" class="row wrap" style="gap:10px"></div>
+        <div id="pat-ref-actions" class="row wrap" style="gap:8px" hidden>
+          <button type="button" class="btn-ghost btn-sm" id="pat-draft-ref">Tạo nháp nhanh</button>
+          <button type="button" class="btn-sm" id="pat-synth-ref">Nhờ Claude tổng hợp</button>
+        </div>
+        <div id="pat-poll"></div>
       </div>
       <div id="pat-err" class="alert" role="alert" hidden></div>
       <div class="row wrap">
@@ -216,12 +226,22 @@ export async function render(ctx, wiz) {
     </div>`);
 
     const $ = (q) => ov.querySelector(q);
-    const listBox = $("#pat-list"), errBox = $("#pat-err");
+    const listBox = $("#pat-list"), errBox = $("#pat-err"), charBadge = $("#pat-char-count");
+    const refChecks = $("#pat-ref-checks"), refActions = $("#pat-ref-actions"), pollHost = $("#pat-poll");
     const fId = $("#pat-id"), fPace = $("#pat-pace"), fName = $("#pat-name"), fCats = $("#pat-cats");
     const fHooks = $("#pat-hooks"), fBeats = $("#pat-beats"), fStyle = $("#pat-style"), fAvoid = $("#pat-avoid");
     const delBtn = $("#pat-del"), saveBtn = $("#pat-save");
     let sourceRefs = [];
     let delArmed = false;
+
+    const updateCharCount = () => {
+      const n = estimatePromptLength({
+        name: fName.value, pace_hint: fPace.value, hooksText: fHooks.value,
+        beatsText: fBeats.value, styleText: fStyle.value, avoidText: fAvoid.value,
+      });
+      charBadge.textContent = `${n} / ${MAX_PROMPT_CHARS} ký tự`;
+      charBadge.className = n > MAX_PROMPT_CHARS ? "chip bad" : "chip ok";
+    };
 
     const showDlgErr = (m) => { errBox.textContent = m || ""; errBox.hidden = !m; };
     const loadToForm = (p) => {
@@ -231,7 +251,7 @@ export async function render(ctx, wiz) {
       if (!p) {
         fId.value = ""; fName.value = ""; fCats.value = s3.productCategory || "chung"; fPace.value = "sat";
         fHooks.value = ""; fBeats.value = DEFAULT_BEATS_TEXT; fStyle.value = ""; fAvoid.value = "";
-        sourceRefs = []; delBtn.hidden = true; return;
+        sourceRefs = []; delBtn.hidden = true; updateCharCount(); return;
       }
       fId.value = p.id || "";
       fName.value = p.name || "";
@@ -242,27 +262,93 @@ export async function render(ctx, wiz) {
       fStyle.value = (p.style_notes || []).join("\n");
       fAvoid.value = (p.avoid || []).join("\n");
       sourceRefs = Array.isArray(p.source_refs) ? [...p.source_refs] : [];
-      delBtn.hidden = !pats.some((x) => x.id === p.id);
+      delBtn.hidden = !(s3.patterns || []).some((x) => x.id === p.id);
+      updateCharCount();
     };
 
-    for (const p of pats) {
-      listBox.append(h("button", { type: "button", class: "btn-ghost btn-sm", onclick: () => loadToForm(p) }, p.name));
-    }
-    if (s3.refs && s3.refs.length) {
-      $("#pat-ref-bar").hidden = false;
-      const rsel = $("#pat-ref-sel");
-      for (const r of s3.refs) rsel.append(h("option", { value: r.slug }, `${r.slug} (${r.category}, ${r.shot_count} cảnh)`));
-      $("#pat-draft-ref").onclick = async () => {
-        if (!ctx.api.draft_pattern_from_refs) return;
-        const sl = rsel.value;
-        const pidDraft = fId.value.trim() || `mau-${sl}`;
-        const r = await ctx.api.draft_pattern_from_refs([sl], pidDraft, fName.value.trim() || `Mẫu từ ${sl}`, s3.productCategory || "chung");
-        if (r && r.error) { showDlgErr(r.error.message); return; }
-        if (r && r.pattern) loadToForm(r.pattern);
-      };
-    }
+    const drawPatternChips = () => {
+      listBox.textContent = "";
+      for (const p of (s3.patterns || [])) {
+        listBox.append(h("button", { type: "button", class: "btn-ghost btn-sm", onclick: () => loadToForm(p) }, p.name));
+      }
+    };
 
+    const drawRefs = () => {
+      refChecks.textContent = "";
+      const refs = s3.refs || [];
+      refActions.hidden = !refs.length;
+      if (!refs.length) {
+        refChecks.append(h("span", { class: "faint" }, "Chưa có video mẫu. Bấm “+ Nạp thư mục rea-video” để thêm."));
+        return;
+      }
+      refs.forEach((r, idx) => {
+        refChecks.append(h("label", { class: "row", style: "gap:6px;cursor:pointer;font-size:13px" },
+          h("input", { type: "checkbox", "data-ref": r.slug, checked: idx === 0 }),
+          `${r.slug} (${r.category}, ${r.shot_count} cảnh)`));
+      });
+    };
+
+    const selectedRefs = () => Array.from(ov.querySelectorAll('input[data-ref]:checked')).map((el) => el.dataset.ref);
+
+    drawPatternChips();
+    drawRefs();
     loadToForm(cur);
+
+    [fName, fPace, fHooks, fBeats, fStyle, fAvoid].forEach((el) => el.addEventListener("input", updateCharCount));
+    fPace.addEventListener("change", updateCharCount);
+
+    $("#pat-restore").onclick = async () => {
+      if (!ctx.api.restore_default_patterns) return;
+      const r = await ctx.api.restore_default_patterns();
+      if (r && r.error) { showDlgErr(r.error.message); return; }
+      await refreshPatterns();
+      drawPatternChips();
+      const cnt = (r.restored || []).length;
+      ctx.toast(cnt ? `Đã khôi phục ${cnt} công thức mặc định.` : "Đủ 3 công thức mặc định rồi.");
+    };
+
+    $("#pat-pick-ref").onclick = async () => {
+      if (!ctx.api.pick_rea_video_dir || !ctx.api.ingest_rea_video_token) return;
+      const pk = await ctx.api.pick_rea_video_dir();
+      if (pk && pk.error) { showDlgErr(pk.error.message); return; }
+      if (!pk || !pk.token) return;
+      const autoSlug = String(pk.name || "clip-mau").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "clip-mau";
+      const ing = await ctx.api.ingest_rea_video_token(pk.token, autoSlug, s3.productCategory || "chung");
+      if (ing && ing.error) { showDlgErr(ing.error.message); return; }
+      const lr = await ctx.api.list_pattern_refs();
+      if (lr && !lr.error && Array.isArray(lr.refs)) { s3.refs = lr.refs; drawRefs(); }
+      ctx.toast(`Đã nạp video mẫu '${autoSlug}'.`);
+    };
+
+    $("#pat-draft-ref").onclick = async () => {
+      if (!ctx.api.draft_pattern_from_refs) return;
+      const slugs = selectedRefs();
+      if (!slugs.length) { showDlgErr("Hãy chọn ít nhất 1 video mẫu."); return; }
+      const pidDraft = fId.value.trim() || `mau-${slugs[0]}`.slice(0, 60);
+      const r = await ctx.api.draft_pattern_from_refs(slugs, pidDraft, fName.value.trim() || `Mẫu từ ${slugs.join(", ")}`, s3.productCategory || "chung");
+      if (r && r.error) { showDlgErr(r.error.message); return; }
+      if (r && r.pattern) loadToForm(r.pattern);
+    };
+
+    $("#pat-synth-ref").onclick = async () => {
+      if (!ctx.api.synthesize_pattern_from_refs) return;
+      const slugs = selectedRefs();
+      if (!slugs.length) { showDlgErr("Hãy chọn ít nhất 1 video mẫu."); return; }
+      const pidDraft = fId.value.trim() || `tong-hop-${slugs[0]}`.slice(0, 60);
+      showDlgErr("");
+      const btn = $("#pat-synth-ref");
+      btn.disabled = true;
+      try {
+        const r = await ctx.api.synthesize_pattern_from_refs(slugs, pidDraft, fName.value.trim() || `Tổng hợp ${slugs.length} mẫu`, s3.productCategory || "chung");
+        if (r && r.error) { showDlgErr(r.error.message); return; }
+        const res = await ctx.poll(r.job, { host: pollHost, label: "Claude đang tổng hợp công thức" });
+        if (res.state === "cancelled") { showDlgErr("Đã hủy."); return; }
+        if (res.state !== "done" || !res.result?.pattern) { showDlgErr((res.error && res.error.message) || "Không tổng hợp được."); return; }
+        loadToForm(res.result.pattern);
+        ctx.toast("Đã điền công thức Claude tổng hợp, hãy rà lại rồi bấm Lưu.");
+      } finally { btn.disabled = false; }
+    };
+
     $("#pat-new").onclick = () => { loadToForm(null); fId.focus(); };
     $("#pat-close").onclick = () => ctx.closeDialog();
     delBtn.onclick = async () => {

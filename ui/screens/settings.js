@@ -1,7 +1,9 @@
 import { esc } from "../esc.js";
 import { fmtNum } from "../format.js";
+import { ask } from "../lib/dialog.js";
 import { h, copyText } from "../lib/dom.js";
 import { authLine, keyInputError } from "../lib/claudefmt.js";
+import { fmtBytes } from "../lib/modelfmt.js";
 import { versionLabel, updateView } from "../lib/updatefmt.js";
 import { versionBanner } from "../lib/uxfmt.js";
 
@@ -48,6 +50,13 @@ export async function render(ctx, el) {
         <div style="max-width:200px"><label class="lbl" for="cf-kill">Tự tắt ComfyUI sau (phút)</label><input type="number" id="cf-kill" min="2" max="240" step="1" value="${esc(cur.comfy_kill_min ?? 20)}"></div>
       </div>
       <p class="faint">Số nguyên 1–240, tự tắt phải lớn hơn tự dỡ. Áp dụng từ lần ComfyUI bật sau.</p></section>
+    <section class="card col" aria-labelledby="st-h" id="st-card"><h2 id="st-h">Dung lượng &amp; Sao lưu</h2>
+      <div id="st-stats" class="row wrap" style="gap:8px"><span class="faint">Đang đo dung lượng...</span></div>
+      <p id="st-bak" class="faint"></p>
+      <div class="row wrap" style="gap:8px">
+        <button type="button" class="btn-ghost" id="st-open">Mở thư mục dữ liệu</button>
+        <button type="button" class="btn-ghost" id="st-clean" disabled>Dọn .bak cũ (&gt; 7 ngày)</button>
+      </div></section>
     <section class="card col" aria-labelledby="ke-h"><h2 id="ke-h">Thông báo &amp; phím tắt</h2>
       <p class="muted">Ctrl+N video mới · Ctrl+S lưu · Ctrl+Enter bước tiếp · Esc đóng hộp thoại</p></section>
     <section class="card col" aria-labelledby="up-h"><h2 id="up-h">Phiên bản</h2>
@@ -261,4 +270,47 @@ export async function render(ctx, el) {
   await loadAuth();
   clBusy = false;
   if (el.isConnected) drawAuth();
+
+  // ---------- Dung lượng & Sao lưu ----------
+  const stStats = el.querySelector("#st-stats"), stBak = el.querySelector("#st-bak");
+  const stClean = el.querySelector("#st-clean"), stOpen = el.querySelector("#st-open");
+  let lastSummary = null;
+  async function loadStorage() {
+    if (!ctx.api || typeof ctx.api.storage_summary !== "function") {
+      stStats.innerHTML = `<span class="faint">Bản này chưa hỗ trợ thống kê dung lượng.</span>`;
+      return;
+    }
+    const r = await call("storage_summary", 7);
+    if (!el.isConnected) return;
+    if (r && r.error) { stStats.innerHTML = `<span class="err">${esc(r.error.message)}</span>`; return; }
+    lastSummary = r;
+    const b = r.buckets || {};
+    stStats.innerHTML = [
+      ["Video", b.videos?.bytes || 0],
+      ["Nhân vật", b.chars?.bytes || 0],
+      ["Sản phẩm", b.products?.bytes || 0],
+      ["Tạm (tmp)", b.tmp?.bytes || 0],
+    ].map(([lbl, sz]) => `<span class="chip">${lbl}: ${esc(fmtBytes(sz))}</span>`).join("");
+    stBak.textContent = r.old_bak_count
+      ? `Tổng cộng ${r.bak_count} file .bak (${fmtBytes(r.bak_bytes)}), trong đó ${r.old_bak_count} file cũ > 7 ngày (${fmtBytes(r.old_bak_bytes)}).`
+      : `Hiện có ${r.bak_count} file .bak (${fmtBytes(r.bak_bytes)}), chưa có file nào cũ hơn 7 ngày.`;
+    stClean.disabled = !r.old_bak_count;
+  }
+  stOpen.addEventListener("click", () => call("open_data_root"));
+  stClean.addEventListener("click", async () => {
+    if (!lastSummary || !lastSummary.old_bak_count) return;
+    const ok = await ask(ctx, {
+      title: `Xóa ${lastSummary.old_bak_count} file sao lưu .bak cũ?`,
+      lines: [`Giải phóng khoảng ${fmtBytes(lastSummary.old_bak_bytes)}. Chỉ xóa các bản sao lưu quá 7 ngày, không chạm file chính.`],
+      files: lastSummary.old_bak_files || [],
+      ok: "Xóa .bak cũ",
+      cancel: "Giữ lại",
+    });
+    if (!ok) return;
+    const r = await call("cleanup_old_backups", 7);
+    if (r && r.error) { show(r.error.message); return; }
+    ctx.toast(`Đã dọn ${(r.removed || []).length} file .bak cũ (${fmtBytes(r.freed_bytes || 0)}).`);
+    await loadStorage();
+  });
+  await loadStorage();
 }

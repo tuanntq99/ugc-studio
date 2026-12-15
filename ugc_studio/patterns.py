@@ -198,3 +198,21 @@ def delete_pattern(pid: str, root=None) -> bool:
     target.unlink()
     return True
 
+
+def restore_defaults(root=None) -> list[str]:
+    """Khôi phục các công thức mặc định còn thiếu vào DATA_ROOT/patterns/, không ghi đè bản đã có."""
+    import shutil
+    dst_dir = _root(root) / "patterns"
+    src_dir = Path(paths.RES_ROOT) / "ugc_studio" / "defaults" / "patterns"
+    if not src_dir.is_dir():
+        return []
+    dst_dir.mkdir(parents=True, exist_ok=True)
+    restored = []
+    for f in sorted(src_dir.glob("*.json")):
+        out = dst_dir / f.name
+        if out.exists():
+            continue
+        shutil.copy2(f, out)
+        restored.append(f.stem)
+    return restored
+
