@@ -13,6 +13,7 @@
   },
   "table_hands": {
    "product": true,
+   "needs_standing": true,
    "video": "sits at the table with both hands resting on it, an {product} standing on the table beside {pos}",
    "compose": "{Sub} sits at {spot} in that room facing the camera with both hands resting relaxed and flat on {surface}, hands empty; ONE {item} stands upright on its own on {surface} a little to the side of {pos} hands, not touching them, label facing the camera. Soft closed-mouth smile, looking into the camera. Medium shot from the waist up, phone propped on the table."
   },

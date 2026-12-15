@@ -44,18 +44,23 @@ def storyboard_context(product_id: str, char_id: str, location: str) -> dict:
 
     prod = _load(f"products/{product_id}/product.json")
     cat = _load("actions/catalog.json")["actions"]
+    can_stand = bool(prod.get("can_stand", True))
     pose_list = []
     for name, p in poses().items():
+        needs_standing = bool(p.get("needs_standing")) or (name == "table_hands")
+        if not can_stand and needs_standing:
+            continue
         kf = keyframe_path(char_id, location, product_id, name)
         pose_list.append({"name": name, "needs_product": bool(p.get("product")),
                           "has_keyframe": (DATA_ROOT / kf).exists()})
     return {
         "product": {"name": prod["name"], "facts": prod["facts"]["items"], "promo": prod.get("promo", {}).get("items", []),
-                    "banned_phrases": prod["banned_phrases"], "rules": prod["rules"], "refs": list(prod["refs"]),
-                    "skus": list(prod.get("skus", {}))},
+                    "banned_phrases": prod["banned_phrases"], "rules": prod["rules"], "refs": list(prod.get("refs") or {}),
+                    "skus": list(prod.get("skus", {})), "can_stand": can_stand},
         "poses": pose_list,
         "actions": [{"name": k, "type": a["type"], "max_s": a["max_s"], "status": a["status"]} for k, a in cat.items()],
         "limits": LIMITS,
+        "allow_insert": False,
         "example": json.loads((PROMPTS / "example_shots.json").read_text(encoding="utf-8")),   # đi kèm app, máy mới không có videos/
     }
 

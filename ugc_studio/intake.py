@@ -92,6 +92,7 @@ def build_product(pid: str, research: dict, sku_assets: dict) -> dict:
                 e["compose"] = d["compose"]
         skus[sku] = e
     p = {"id": pid, "name": research["name"], "category": cat, "look": research["look"],
+         "can_stand": bool(research.get("can_stand", True)),
          "facts": research["facts"], "promo": {**research["promo"], "verify": True},
          "banned_phrases": ban, "rules": _filter_disclaimer_rules(list(research["rules"]))}
     if banned.needs_disclaimer(cat):

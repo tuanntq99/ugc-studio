@@ -27,7 +27,7 @@ from . import doctor as doctor_mod
 from . import comfy, hw, intake, keystore, paths, policy, render, schemas, script, sku_images, store, voices
 from . import models as models_mod
 from . import install_cfg, setup_detect, setup_runner, updater
-from .claude_bridge import MESSAGES, BridgeError, BridgeResult, run_json
+from .claude_bridge import MESSAGES, BridgeError, BridgeResult, redact, run_json
 from .validate import check_shots
 from .jobs import JobError, JobRunner
 
@@ -118,10 +118,10 @@ def _err_kind(error: str | None) -> str:
 
 
 def _bridge_result(r):
-    """Bridge không ok -> BridgeError(kind); chi tiết thô chỉ vào log (đã cắt ngắn)."""
+    """Bridge không ok -> BridgeError(kind, detail); chi tiết thô chỉ vào log (đã che key)."""
     if not r.ok:
-        log.warning("claude lỗi kind=%s detail=%s", r.kind, (r.error or "")[:300])
-        raise BridgeError(r.kind)
+        log.warning("claude lỗi kind=%s detail=%s", r.kind, redact((r.error or "")[:500]))
+        raise BridgeError(r.kind, detail=r.error)
     return r.data
 
 
@@ -750,7 +750,9 @@ class Api:
             res = script.write_storyboard(ctx, angle, vid=store.suggest_vid(pid, 22), char_id=char,
                                           location=location, product_id=pid, bridge=self._bridge(cancel))
             if res.shots is None:
-                raise BridgeError(_err_kind(res.error))
+                kind = _err_kind(res.error)
+                log.warning("storyboard lỗi kind=%s detail=%s", kind, redact((res.error or "")[:500]))
+                raise BridgeError(kind, detail=res.error)
             total = sum(float(s.get("dur", 0)) for s in res.shots["shots"])
             res.shots["id"] = store.suggest_vid(pid, total)
             d["shots"] = res.shots
