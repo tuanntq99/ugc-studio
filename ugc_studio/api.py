@@ -25,6 +25,7 @@ from PIL import Image
 
 from . import doctor as doctor_mod
 from . import comfy, hw, intake, keystore, paths, policy, render, schemas, script, sku_images, store, voices
+from . import chars as chars_mod
 from . import models as models_mod
 from . import install_cfg, setup_detect, setup_runner, updater
 from .claude_bridge import MESSAGES, BridgeError, BridgeResult, redact, run_json
@@ -564,13 +565,14 @@ class Api:
 
     # ---- nhập sản phẩm ----
     @_safe
-    def pick_images(self):
-        """Mở hộp thoại chọn ảnh. Trả {"images": [{"token", "name"}]}; analyze nhận "token"."""
+    def pick_images(self, allow_multiple=True):
+        """Mở hộp thoại chọn ảnh. Trả {"images": [{"token", "name"}]}; analyze/create_char nhận "token"."""
         import webview
         if not webview.windows:
             return {"images": []}
         sel = webview.windows[0].create_file_dialog(
-            webview.OPEN_DIALOG, allow_multiple=True, file_types=("Ảnh (*.jpg;*.jpeg;*.png;*.webp)",))
+            webview.OPEN_DIALOG, allow_multiple=bool(allow_multiple),
+            file_types=("Ảnh (*.jpg;*.jpeg;*.png;*.webp)",))
         out = []
         for s in sel or []:
             tok = uuid.uuid4().hex[:8]
@@ -983,20 +985,42 @@ class Api:
 
     @_safe
     def list_chars(self):
-        """-> {"chars": [{id, name, locations: [tên bối cảnh]}]} từ DATA_ROOT/chars/<id>/char.json."""
-        out = []
-        for f in sorted((paths.DATA_ROOT / "chars").glob("*/char.json")):
-            try:
-                d = json.loads(f.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-            cid = f.parent.name
-            if not SKU_KEY.match(cid):
-                continue
-            locs = d.get("locations")
-            out.append({"id": cid, "name": d.get("name", cid),
-                        "locations": [k for k in locs if SKU_KEY.match(k)] if isinstance(locs, dict) else []})
-        return {"chars": out}
+        """-> {"chars": [{id, name, note, locations, thumb}]} từ DATA_ROOT/chars/<id>/char.json."""
+        return {"chars": chars_mod.list_chars()}
+
+    def _image_token(self, tok, what: str = "ảnh") -> Path:
+        p = self._picked.get(tok) if isinstance(tok, str) else None
+        if not p or not p.is_file():
+            raise ApiError("invalid", f"Chưa chọn {what}")
+        return p
+
+    @_safe
+    def get_char(self, cid):
+        return self._vcall(chars_mod.get_char, cid)
+
+    @_safe
+    def create_char(self, cid, data, face_token, loc_id=None, loc_data=None, loc_ref_token=None):
+        face_src = self._image_token(face_token, "ảnh gương mặt chính diện")
+        loc_src = self._image_token(loc_ref_token, "ảnh bối cảnh") if loc_ref_token else None
+        return self._vcall(chars_mod.create_char, cid, data, face_src, loc_id, loc_data, loc_src)
+
+    @_safe
+    def update_char(self, cid, patch):
+        return self._vcall(chars_mod.update_char, cid, patch)
+
+    @_safe
+    def set_char_view(self, cid, view_key, image_token):
+        src = self._image_token(image_token, "ảnh hướng nhân vật")
+        return self._vcall(chars_mod.set_char_view, cid, view_key, src)
+
+    @_safe
+    def delete_char_view(self, cid, view_key):
+        return self._vcall(chars_mod.delete_char_view, cid, view_key)
+
+    @_safe
+    def set_char_location(self, cid, loc_id, data=None, image_token=None):
+        src = self._image_token(image_token, "ảnh bối cảnh") if image_token else None
+        return self._vcall(chars_mod.set_char_location, cid, loc_id, data, src)
 
     @_safe
     def storyboard_options(self, pid, char, location):
@@ -1395,7 +1419,8 @@ class Api:
         chars = []
         for c in self.list_chars().get("chars", []):
             try:
-                chars.append({"id": c["id"], "name": c["name"], "voice": voices.char_voice(c["id"])})
+                chars.append({"id": c["id"], "name": c["name"], "thumb": c.get("thumb"),
+                              "voice": voices.char_voice(c["id"])})
             except ValueError:
                 continue
         return {"voices": voices.library(), "chars": chars, "trial_hint_s": voices.TRIAL_HINT_S}
