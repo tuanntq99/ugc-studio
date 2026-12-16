@@ -13,7 +13,8 @@ def shot(ctx: dict) -> dict:
     brolls = list(prod.get("broll") or [])
     skus = list(prod.get("skus") or [])
     allow_insert = ctx.get("allow_insert") is not False and bool(refs)
-    allow_broll = bool(brolls or skus)
+    allow_sku_broll = ctx.get("allow_sku_broll") is not False
+    allow_broll = bool(brolls) or (allow_sku_broll and bool(skus))
     types = [
         t for t in TYPES
         if (t != "insert" or allow_insert)

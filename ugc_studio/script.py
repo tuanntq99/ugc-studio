@@ -62,6 +62,7 @@ def storyboard_context(product_id: str, char_id: str, location: str) -> dict:
         "actions": [{"name": k, "type": a["type"], "max_s": a["max_s"], "status": a["status"]} for k, a in cat.items()],
         "limits": LIMITS,
         "allow_insert": False,
+        "allow_sku_broll": False,
         "example": json.loads((PROMPTS / "example_shots.json").read_text(encoding="utf-8")),   # đi kèm app, máy mới không có videos/
     }
 

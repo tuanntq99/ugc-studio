@@ -85,22 +85,23 @@ def assemble(work: str, roomtone: str, out: str) -> None:
 
     cur = "base"
     # Nếu có opts.subtitle_style -> dùng ASS Karaoke / Tĩnh chuẩn Safe-Zone; không thì giữ hành vi PNG cũ 100%
+    cap_shots = tl.get("captions") or shots
     pngs = []
     if opts is not None:
         sub_style = opts.get("subtitle_style", "karaoke")
         safe_zone = opts.get("safe_zone", "tiktok_shop")
         if sub_style != "off":
-            ass_path = subtitles.build_ass(shots, (W, H), style=sub_style, safe_zone=safe_zone,
+            ass_path = subtitles.build_ass(cap_shots, (W, H), style=sub_style, safe_zone=safe_zone,
                                            out_ass=os.path.join(ov_dir, "subs.ass"))
             if ass_path:
                 fc.append(f"[{cur}]ass='{subtitles.ffmpeg_filter_path(ass_path)}'[sub]")
                 cur = "sub"
     else:
-        for s in shots:
+        for s in cap_shots:
             if s.get("caption"):
                 p = os.path.join(ov_dir, f"cap_{s['id']}.png")
                 text_png(s["caption"], p, W - 80, 46, True, False, 24)
-                y = "H*0.08" if s["type"] == "insert" else "H*0.66"
+                y = "H*0.08" if s.get("type") == "insert" else "H*0.66"
                 pngs.append((p, s["start"], s["start"] + s["dur"], "(W-w)/2", y))
 
     # Phủ ảnh SKU góc trên trái (PiP) trên các cảnh người nói/hành động nếu bật

@@ -4,7 +4,7 @@ Bạn viết storyboard cho video TikTok dọc 18–25 giây, một nhân vật 
 - talk: nhân vật cầm sản phẩm (hoặc ngồi trước camera) nói thẳng vào camera. Bắt buộc `line` và `keyframe`. `dur` tối đa {{TALK_MAX}} giây (một cửa sổ khớp môi). Thêm `direction` (tiếng Anh, 1 câu: biểu cảm, cử chỉ) và có thể `note`.
 - action: nhân vật làm động tác với sản phẩm, lời đọc nền ở `vo`. Bắt buộc `keyframe`, `action` (chỉ hành động có type "action"); `dur` ≤ max_s của hành động.
 - library: clip biểu cảm có sẵn (cười, ngạc nhiên…), lời đọc nền ở `vo`. Bắt buộc `keyframe`, `action` (chỉ hành động có type "library"); `dur` ≤ max_s.
-- KHÔNG dùng cảnh `insert` ảnh tĩnh; mọi cảnh sản phẩm đều do nhân vật trực tiếp cầm/tương tác qua `keyframe` ở trên.
+- KHÔNG dùng cảnh `insert` ảnh tĩnh hay `broll` ảnh sản phẩm; chỉ dùng `broll` khi sản phẩm có sẵn clip video thật trong `product.broll`. Mặc định nhân vật trực tiếp cầm sản phẩm xuyên suốt.
 
 ## Ràng buộc cứng (máy sẽ kiểm, sai là hỏng)
 - Tổng `dur` các cảnh trong khoảng {{TOTAL_MIN}}–{{TOTAL_MAX}} giây. Cộng lại trước khi trả. Video ghép nghỉ sát giữa câu nên ngắn hơn tổng `dur` khoảng 20%; viết đủ lời để tổng `dur` trong khoảng trên.

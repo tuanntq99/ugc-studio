@@ -1247,6 +1247,26 @@ class Api:
             raise ApiError("invalid", "Seed phải là số nguyên từ 1")
         return seed
 
+    @staticmethod
+    def _hero_poses(shots: dict) -> list[str]:
+        out: list[str] = []
+        seen: set[str] = set()
+        for s in shots.get("shots", []):
+            kf = s.get("keyframe")
+            if isinstance(kf, str) and kf and kf not in seen:
+                seen.add(kf)
+                out.append(kf)
+        c, loc, prod = shots.get("char"), shots.get("location"), shots.get("product")
+        if c and loc:
+            kdir = paths.DATA_ROOT / "chars" / str(c) / "keyframes" / str(loc)
+            for d in ((kdir / str(prod)) if prod else None, kdir):
+                if d and d.is_dir():
+                    for p in sorted(d.glob("*.png")):
+                        if p.stem not in seen:
+                            seen.add(p.stem)
+                            out.append(p.stem)
+        return out
+
     @_safe
     def render_preflight(self, vid):
         vdir = self._vid(vid)
@@ -1260,6 +1280,7 @@ class Api:
             "inline_video_url": self._media_srv.url_for(mp4_p) if mp4_p.is_file() else None,
             "draft_video_url": self._media_srv.url_for(draft_p) if draft_p.is_file() else None,
             "render_opts": render.render_opts_of(shots),
+            "hero_poses": self._hero_poses(shots),
             "bgm_list": self._bgm_list(),
             "encoder": self._encoder_label(),
         }
@@ -1317,6 +1338,7 @@ class Api:
                 "pace": script.pace_of(shots), "pace_changed": render.pace_changed(shots, used),
                 "render_opts": render.render_opts_of(shots),
                 "render_opts_changed": render.render_opts_changed(shots, used),
+                "hero_poses": self._hero_poses(shots),
                 "elapsed": prog.get("elapsed") if prog else None,
                 "estimate_min": round(est, 1), "estimate_note": "" if stats else render.ESTIMATE_NOTE,
                 "mp4": mp4, "mp4_url": mp4_url,

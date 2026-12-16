@@ -47,7 +47,8 @@ export async function render(ctx, wiz) {
   let pace = "vua";         // nhịp ghép của shots.json (thiếu = vua)
   let paceErr = "";         // lỗi đổi nhịp gần nhất
   let paceBusy = false;     // đang gọi set_pace
-  let renderOpts = { resolution: "1080p", subtitle_style: "karaoke", safe_zone: "tiktok_shop", bgm: "", bgm_vol: 0.18, sku_pip: false, fast_draft: false, interp: "auto", encoder: "auto" };
+  let renderOpts = { resolution: "1080p", shot_mode: "one_shot", hero_keyframe: "", subtitle_style: "karaoke", safe_zone: "tiktok_shop", bgm: "", bgm_vol: 0.18, sku_pip: false, fast_draft: false, interp: "auto", encoder: "auto" };
+  let heroPoses = [];
   let bgmList = [];
   let encoderLabel = "libx264";
   let optsBusy = false;
@@ -207,6 +208,14 @@ export async function render(ctx, wiz) {
       { v: "1080p", l: "1080×1920 (Full HD — nét SKU & chữ)" },
       { v: "720p", l: "720×1280 (Chuẩn nhẹ)" },
     ], renderOpts.resolution, "resolution");
+    const modeSel = sel("ro-mode", "Chế độ nối cảnh", [
+      { v: "one_shot", l: "Liền mạch 1-shot (không nhảy góc — khuyên dùng)" },
+      { v: "multi_cut", l: "Nhiều góc cảnh (cắt ghép theo storyboard)" },
+    ], renderOpts.shot_mode || "one_shot", "shot_mode");
+    const heroItems = [{ v: "", l: "Tự động (ưu tiên cầm sản phẩm)" }, ...(heroPoses || []).map((k) => ({ v: k, l: k }))];
+    const heroSel = (renderOpts.shot_mode || "one_shot") === "one_shot"
+      ? sel("ro-hero", "Khung hình 1-shot", heroItems, renderOpts.hero_keyframe || "", "hero_keyframe")
+      : null;
     const subSel = sel("ro-sub", "Phụ đề burn-in", [
       { v: "karaoke", l: "Karaoke nổi từng từ (ASS)" },
       { v: "static", l: "Tĩnh từng câu (ASS)" },
@@ -238,14 +247,15 @@ export async function render(ctx, wiz) {
       h("div", { class: "row wrap", style: "justify-content:space-between;align-items:center" },
         h("legend", { class: "lbl", style: "padding:0;margin:0" }, "Chất lượng, Phụ đề & Nhạc nền"),
         h("div", { class: "row", style: "gap:6px" },
+          (renderOpts.shot_mode || "one_shot") === "one_shot" ? h("span", { class: "chip ok" }, "1-Shot liền mạch") : null,
           h("span", { class: `chip ${encoderLabel === "h264_nvenc" ? "ok" : ""}` }, encoderLabel === "h264_nvenc" ? "GPU NVENC" : "CPU x264"),
           h("span", { class: "chip" }, "RIFE GPU / Fast"))),
       h("div", { class: "grid", style: "grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px" },
-        resSel, subSel, szSel, bgmSel),
+        resSel, modeSel, heroSel, subSel, szSel, bgmSel),
       h("div", { class: "row wrap", style: "gap:16px;align-items:center" },
         h("label", { class: "row", style: "gap:8px;align-items:center" },
           h("span", { class: "faint" }, `Âm lượng BGM (${volPct}%):`), volRange),
-        h("label", { class: "row", style: "gap:6px;align-items:center;cursor:pointer" }, pipChk, "Phủ ảnh SKU góc trên trái (PiP)"),
+        h("label", { class: "row", style: "gap:6px;align-items:center;cursor:pointer" }, pipChk, "Phủ ảnh SKU góc trên trái (tuỳ chọn)"),
         h("label", { class: "row", style: "gap:6px;align-items:center;cursor:pointer" }, fastChk, "Nháp nhanh (1 seed · 4 bước)")),
       optsErr ? h("div", { class: "alert", role: "alert" }, optsErr) : null);
   }
@@ -347,6 +357,7 @@ export async function render(ctx, wiz) {
     last = st;
     if (st.pace) pace = paceOf({ pace: st.pace });
     if (st.render_opts) { renderOpts = st.render_opts; szPreview = st.render_opts.safe_zone || szPreview; }
+    if (Array.isArray(st.hero_poses)) heroPoses = st.hero_poses;
     if (st.bgm_list) bgmList = st.bgm_list;
     if (st.encoder) encoderLabel = st.encoder;
     if (st.draft_video_url && !draftUrl) draftUrl = st.draft_video_url;
@@ -1009,6 +1020,7 @@ export async function render(ctx, wiz) {
     pre = p;
     if (p.pace) pace = paceOf({ pace: p.pace });
     if (p.render_opts) { renderOpts = p.render_opts; szPreview = p.render_opts.safe_zone || szPreview; }
+    if (Array.isArray(p.hero_poses)) heroPoses = p.hero_poses;
     if (p.bgm_list) bgmList = p.bgm_list;
     if (p.encoder) encoderLabel = p.encoder;
     if (p.draft_video_url && !draftUrl) draftUrl = p.draft_video_url;

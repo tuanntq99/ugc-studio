@@ -14,6 +14,8 @@ import time
 from gen_video import COMFY_OUT, WAN_NEG, comfy_supports_save_video, frames_of, queue, saved_video_from_history, to_mp4, upload
 from video_enc import video_codec_args
 
+TALK_NEG = WAN_NEG + ", morphing product, melting bottle, changing label, jump cut, scene cut, sudden camera switch, split screen"
+
 FPS = 25
 WIN = 81
 MOTION = 9
@@ -48,7 +50,9 @@ def trim(path: str, start: float, end: float) -> str:
 
 
 def build(image: str, audio: str, prompt: str, w: int, h: int, windows: int, seed: int, steps: int, prefix: str,
-          audio_scale: float = 1.0, direct_video: bool = False) -> dict:
+          audio_scale: float = 1.0, direct_video: bool = False, window_prompts: list[str] | None = None) -> dict:
+    clean_wps = [str(p).strip() for p in (window_prompts or []) if isinstance(p, str) and str(p).strip()]
+    use_per_win = len(set(clean_wps)) > 1
     wf = {
         "unet": {"class_type": "UNETLoader", "inputs": {"unet_name": "Wan2_1-I2V-14B-480p_fp8_e4m3fn_scaled_KJ.safetensors", "weight_dtype": "default"}},
         "lora": {"class_type": "LoraLoaderModelOnly", "inputs": {"model": ["unet", 0], "lora_name": "lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors", "strength_model": 1.0}},
@@ -60,14 +64,20 @@ def build(image: str, audio: str, prompt: str, w: int, h: int, windows: int, see
         "aout": {"class_type": "AudioEncoderEncode", "inputs": {"audio_encoder": ["aenc", 0], "audio": ["audio", 0]}},
         "img": {"class_type": "LoadImage", "inputs": {"image": image}},
         "pos": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["clip", 0], "text": prompt}},
-        "neg": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["clip", 0], "text": WAN_NEG}},
+        "neg": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["clip", 0], "text": TALK_NEG}},
         "sel": {"class_type": "KSamplerSelect", "inputs": {"sampler_name": "euler"}},
     }
     acc = None
     for k in range(windows):
+        if use_per_win:
+            w_text = clean_wps[min(k, len(clean_wps) - 1)]
+            wf[f"pos{k}"] = {"class_type": "CLIPTextEncode", "inputs": {"clip": ["clip", 0], "text": w_text}}
+            pos_ref = [f"pos{k}", 0]
+        else:
+            pos_ref = ["pos", 0]
         t = {"class_type": "WanInfiniteTalkToVideo", "inputs": {
             "mode": "single_speaker", "model": ["lora", 0], "model_patch": ["patch", 0],
-            "positive": ["pos", 0], "negative": ["neg", 0], "vae": ["vae", 0],
+            "positive": pos_ref, "negative": ["neg", 0], "vae": ["vae", 0],
             "width": w, "height": h, "length": WIN, "audio_encoder_output_1": ["aout", 0],
             "motion_frame_count": MOTION, "audio_scale": audio_scale, "start_image": ["img", 0]}}
         if acc is not None:
@@ -108,8 +118,17 @@ def main() -> None:
                     help="bỏ lặng đầu/cuối (giữ 0,2 s trước và 0,3 s sau lời) để không render cửa sổ thừa; --mux-audio cắt cùng mốc")
     ap.add_argument("--save-image", action="store_true", help="ép xuất PNG rời (tắt SaveVideo trực tiếp)")
     ap.add_argument("--encoder", default="auto", choices=["auto", "nvenc", "libx264"])
+    ap.add_argument("--window-prompts", help="file JSON chứa mảng prompt cho từng cửa sổ 1-shot")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
+
+    win_prompts = None
+    if a.window_prompts:
+        import json as _json
+        with open(a.window_prompts, encoding="utf-8") as _f:
+            data = _json.load(_f)
+            if isinstance(data, list):
+                win_prompts = [str(x) for x in data]
 
     dur = duration(a.audio)
     if a.trim_silence:
@@ -126,7 +145,8 @@ def main() -> None:
 
     prefix = f"talk_{int(time.time())}"
     t0 = time.time()
-    hist = queue(build(upload(a.image), upload(a.audio), a.prompt, a.w, a.h, windows, a.seed, a.steps, prefix, a.audio_scale, direct_video=direct))
+    hist = queue(build(upload(a.image), upload(a.audio), a.prompt, a.w, a.h, windows, a.seed, a.steps, prefix,
+                       a.audio_scale, direct_video=direct, window_prompts=win_prompts))
     silent = os.path.join(tempfile.gettempdir(), prefix + ".mp4")
     mp4_raw = saved_video_from_history(hist, prefix) if direct else None
     if mp4_raw:

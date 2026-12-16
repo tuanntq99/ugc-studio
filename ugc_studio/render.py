@@ -33,6 +33,8 @@ _ORDER = {"talk": 0, "action": 1, "library": 1, "insert": 2, "broll": 2}   # gi�
 
 DEFAULT_RENDER_OPTS = {
     "resolution": "1080p",
+    "shot_mode": "one_shot",
+    "hero_keyframe": "",
     "subtitle_style": "karaoke",
     "safe_zone": "tiktok_shop",
     "bgm": "",
@@ -50,6 +52,12 @@ def normalize_render_opts(raw: dict | None) -> dict:
         return d
     if raw.get("resolution") in ("720p", "1080p"):
         d["resolution"] = raw["resolution"]
+    if raw.get("shot_mode") in ("one_shot", "multi_cut"):
+        d["shot_mode"] = raw["shot_mode"]
+    if isinstance(raw.get("hero_keyframe"), str):
+        hk = raw["hero_keyframe"].strip()
+        if "/" not in hk and "\\" not in hk and ".." not in hk and re.fullmatch(r"[A-Za-z0-9_-]{0,60}", hk):
+            d["hero_keyframe"] = hk
     if raw.get("subtitle_style") in ("karaoke", "static", "off"):
         d["subtitle_style"] = raw["subtitle_style"]
     if raw.get("safe_zone") in ("tiktok_shop", "tiktok_std", "reels"):
@@ -257,15 +265,17 @@ def backup_video(mp4: Path) -> Path | None:
 
 
 def clear_shot_outputs(vid: str, sids: list[str]) -> list[str]:
-    """Xóa đầu ra của đúng các cảnh sids (clip, wav, file tạm còn sót); trả đường dẫn tương đối posix."""
+    """Xóa đầu ra của đúng các cảnh sids (clip, wav, file tạm còn sót) và cache 1-shot nếu có cảnh bị xóa."""
     vdir = video_dir(vid)
     shots_dir, voice_dir = vdir / "work" / "shots", vdir / "work" / "voice"
     gone = []
-    for sid in sids:
-        if not isinstance(sid, str) or not _SID.fullmatch(sid):
-            continue
+    valid_sids = [sid for sid in sids if isinstance(sid, str) and _SID.fullmatch(sid)]
+    extra_cands = ([shots_dir / "one_shot.mp4", shots_dir / "one_shot.meta.json", vdir / "work" / "one_shot_voice.wav"]
+                   if valid_sids else [])
+    for sid in valid_sids:
         cands = [shots_dir / f"{sid}.mp4", shots_dir / f"{sid}.wav", shots_dir / f"{sid}_vo.wav",
-                 voice_dir / f"{sid}.wav"]
+                 shots_dir / f"{sid}_os.wav", voice_dir / f"{sid}.wav"] + extra_cands
+        extra_cands = []
         if shots_dir.is_dir():
             for p in shots_dir.iterdir():
                 rest = p.name[len(sid):]
@@ -917,6 +927,20 @@ def build_fast_draft(vid: str, *, data_root=None) -> Path:
     first_sku_rel = (next(iter(skus.values()), {}) or {}).get("ref")
     first_sku = root / first_sku_rel if first_sku_rel else None
 
+    one_shot_hero = None
+    if opts.get("shot_mode") == "one_shot":
+        cands = ([opts["hero_keyframe"]] if opts.get("hero_keyframe") else []) + [
+            s.get("keyframe") for s in shots_d.get("shots", []) if s.get("keyframe") and "closeup" not in str(s.get("keyframe"))
+        ] + [s.get("keyframe") for s in shots_d.get("shots", []) if s.get("keyframe")] + ["vanity_hold_bottle"]
+        for kf_name in cands:
+            try:
+                cand = root / keyframe_path(shots_d["char"], shots_d["location"], shots_d["product"], kf_name)
+                if cand.is_file():
+                    one_shot_hero = cand
+                    break
+            except KeyError:
+                pass
+
     tl_shots = []
     t = 0.0
     for s in shots_d.get("shots", []):
@@ -926,7 +950,16 @@ def build_fast_draft(vid: str, *, data_root=None) -> Path:
         existing_clip = work / "shots" / f"{sid}.mp4"
         draft_clip = draft_shots / f"{sid}.mp4"
 
-        if existing_clip.is_file():
+        if opts.get("shot_mode") == "one_shot" and one_shot_hero is not None:
+            vf = (f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,"
+                  f"crop={W}:{H},fps=24,setsar=1,format=yuv420p")
+            subprocess.run(
+                ["ffmpeg", "-v", "error", "-y", "-loop", "1", "-i", str(one_shot_hero), "-t", f"{dur:.3f}",
+                 "-vf", vf, *video_codec_args(opts["encoder"], crf=22), str(draft_clip)],
+                check=True, creationflags=win_hidden,
+            )
+            clip_use = draft_clip
+        elif existing_clip.is_file():
             clip_use = existing_clip
         elif typ == "broll":
             br_key = s.get("broll")
