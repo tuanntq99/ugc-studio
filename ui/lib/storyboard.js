@@ -1,6 +1,6 @@
 /** Logic thuần của editor storyboard: không đụng DOM, luôn trả bản mới. */
 
-export const TYPE_NAMES = { talk: "Nói", action: "Hành động", insert: "Chèn ảnh", library: "Thư viện" };
+export const TYPE_NAMES = { talk: "Nói", action: "Hành động", insert: "Chèn ảnh", library: "Thư viện", broll: "B-roll sản phẩm" };
 
 /** Cảm xúc giọng của câu thoại (đợt 6b). Khóa/nhãn trùng scripts/moods.py và voices.MOOD_LABELS. */
 export const MOOD_NAMES = { hoi: "Hỏi", haohung: "Hào hứng", nhonhe: "Nhỏ nhẹ", chot: "Chốt" };
@@ -66,4 +66,38 @@ export function genKeyframesCommand({ char, location, product, poses }) {
   const uniq = [...new Set(poses.filter(Boolean))];
   const p = uniq.length ? ` --poses ${uniq.join(",")}` : "";
   return `python scripts/gen_keyframes.py --char ${char} --loc ${location} --product ${product}${p}`;
+}
+
+/** Ngăn xếp Undo/Redo thuần cho mảng cảnh trong ③b (tối đa maxEntries bước). */
+export function createHistory(initial, maxEntries = 30) {
+  return { past: [], present: structuredClone(initial), future: [], max: maxEntries };
+}
+
+export function pushHistory(h, next) {
+  const snap = structuredClone(next);
+  if (JSON.stringify(snap) === JSON.stringify(h.present)) return h;
+  const past = [...h.past, structuredClone(h.present)].slice(-h.max);
+  return { ...h, past, present: snap, future: [] };
+}
+
+export function undoHistory(h) {
+  if (!h.past.length) return null;
+  const prev = h.past[h.past.length - 1];
+  return {
+    ...h,
+    past: h.past.slice(0, -1),
+    present: structuredClone(prev),
+    future: [structuredClone(h.present), ...h.future].slice(0, h.max),
+  };
+}
+
+export function redoHistory(h) {
+  if (!h.future.length) return null;
+  const next = h.future[0];
+  return {
+    ...h,
+    past: [...h.past, structuredClone(h.present)].slice(-h.max),
+    present: structuredClone(next),
+    future: h.future.slice(1),
+  };
 }

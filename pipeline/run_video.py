@@ -16,10 +16,13 @@ import sys
 import time
 import urllib.request
 
+import bgm
+import broll_render
 import cfg
 import moods
 import pace
 import validate_shots
+import word_align
 from assets import fill, keyframe_path, pose_text
 from gen_talk import duration, speech_span, trim
 from progress import Progress
@@ -101,7 +104,7 @@ def comfy_stop(p: subprocess.Popen) -> None:
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
 
 
-def voices(v: dict, char: dict, work: str, pr: "Progress | None" = None) -> None:
+def voices(v: dict, char: dict, work: str, pr: "Progress | None" = None, *, fast_draft: bool = False) -> None:
     """Giọng chạy một lô cho mọi câu thiếu, nên tiến độ chỉ có mốc đầu lô / kiểm chữ, không theo từng câu."""
     pr = pr or Progress(None)
     vdir = os.path.join(work, "voice")
@@ -122,9 +125,10 @@ def voices(v: dict, char: dict, work: str, pr: "Progress | None" = None) -> None
     vc = char["voice"]
     if vc.get("pick") == "emotion":
         vc = {**vc, "pick": "lively"}  # pick_voice chọn bản như lively
-    print(f"Giọng: {len(todo)} câu x 3 seed (VoxCPM2)", flush=True)
+    seeds = ["1"] if fast_draft else ["1", "2", "3"]
+    print(f"Giọng: {len(todo)} câu x {len(seeds)} seed (VoxCPM2)", flush=True)
     run([VOX_PY, "-I", "gen_voice.py", "--ref-wav", rel(vc["ref_wav"]), "--ref-text", vc["ref_text"],
-         "--batch", batch, "--out-dir", vdir, "--seeds", "1", "2", "3", "--no-clone"], os.path.join(work, "log_voice.txt"))
+         "--batch", batch, "--out-dir", vdir, "--seeds", *seeds, "--no-clone"], os.path.join(work, "log_voice.txt"))
     print("Kiểm chữ (Whisper)", flush=True)
     pr.update(stage="voice", message="kiểm chữ giọng đọc")
     out = run([WHISPER_PY, "-I", "pick_voice.py", "--batch", batch, "--dir", vdir, "--style", vc.get("pick", "lively"),
@@ -232,13 +236,21 @@ def build(a: argparse.Namespace, pr: Progress) -> None:
     if comfy_up():
         comfy_watch()  # ComfyUI bật sẵn từ trước: vẫn canh để tự dỡ/tắt khi rảnh
 
-    voices(v, char, work, pr)
+    opts = v.get("render_opts") if isinstance(v.get("render_opts"), dict) else None
+    fast_draft = bool(opts and opts.get("fast_draft"))
+    enc_pref = (opts or {}).get("encoder", "auto")
+    interp_pref = (opts or {}).get("interp", "auto")
+    target_size = ([1080, 1920] if opts and opts.get("resolution") == "1080p"
+                   else [720, 1280] if opts and opts.get("resolution") == "720p"
+                   else v["size"])
+
+    voices(v, char, work, pr, fast_draft=fast_draft)
 
     started = None
     info = {}
-    # talk trước (giữ bản vá InfiniteTalk trong bộ nhớ), rồi action/library, insert không cần GPU
+    # talk trước (giữ bản vá InfiniteTalk trong bộ nhớ), rồi action/library, insert/broll không cần GPU
     # (ugc_studio/render.py pipeline_order phải giữ đúng thứ tự này: step của tiến độ đếm theo nó)
-    order = sorted(v["shots"], key=lambda s: {"talk": 0, "action": 1, "library": 1, "insert": 2}[s["type"]])
+    order = sorted(v["shots"], key=lambda s: {"talk": 0, "action": 1, "library": 1, "insert": 2, "broll": 2}[s["type"]])
     for i, s in enumerate(order, 1):
         sid, typ = s["id"], s["type"]
         clip = os.path.join(sdir, f"{sid}.mp4")
@@ -250,11 +262,12 @@ def build(a: argparse.Namespace, pr: Progress) -> None:
             if not os.path.exists(clip):
                 if started is None and not comfy_up():
                     started = comfy_start(os.path.join(work, "log_comfy.txt"))
+                talk_steps = 4 if fast_draft else int(char["talk"]["steps"])
                 print(f"[{sid}] talk: {s['line']}", flush=True)
                 run([sys.executable, "gen_talk.py", "--image", rel(keyframe(v, char, s["keyframe"])[0]), "--audio", voice,
                      "--trim-silence", "--prompt", talk_prompt(v, loc, char, prod, s), "--seed", str(char["talk"]["seed"]),
-                     "--steps", str(char["talk"]["steps"]), "--audio-scale", str(char["talk"]["audio_scale"]),
-                     "--out", clip], os.path.join(work, f"log_{sid}.txt"))
+                     "--steps", str(talk_steps), "--audio-scale", str(char["talk"]["audio_scale"]),
+                     "--encoder", enc_pref, "--out", clip], os.path.join(work, f"log_{sid}.txt"))
                 subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", clip, "-vn", "-ac", "1", vo_wav], check=True)
             info[sid] = {"dur": duration(clip), "voice": vo_wav, "voice_at": 0.0}
             pr.update(message="xong cảnh")
@@ -272,7 +285,20 @@ def build(a: argparse.Namespace, pr: Progress) -> None:
         if not os.path.exists(clip):
             if typ == "insert":
                 print(f"[{sid}] insert {s['ref']} {dur}s", flush=True)
-                insert_clip(prod, s, dur, v["size"], clip)
+                insert_clip(prod, s, dur, target_size, clip)
+            elif typ == "broll":
+                br_key = s.get("broll")
+                if br_key and (prod.get("broll") or {}).get(br_key):
+                    src_rel = prod["broll"][br_key]["video"]
+                    print(f"[{sid}] broll clip {br_key} {dur}s", flush=True)
+                    broll_render.render_broll_clip(rel(src_rel), dur, target_size, clip, encoder=enc_pref)
+                else:
+                    skus = prod.get("skus") or {}
+                    sku_key = s.get("sku") or next(iter(skus))
+                    sku_rel = skus[sku_key]["ref"]
+                    print(f"[{sid}] broll sku {sku_key} {dur}s", flush=True)
+                    broll_render.render_sku_showcase(rel(sku_rel), dur, target_size, clip,
+                                                     move=s.get("move", "zoom_in"), encoder=enc_pref)
             else:
                 lib = rel(lib_path(v["char"], v["location"], v["product"], s["action"], cat)) if typ == "library" else None
                 if lib and os.path.exists(lib) and duration(lib) >= dur - 0.05:
@@ -284,7 +310,8 @@ def build(a: argparse.Namespace, pr: Progress) -> None:
                     print(f"[{sid}] {typ} {s['action']} {dur}s", flush=True)
                     run([sys.executable, "gen_action.py", "--image", rel(keyframe(v, char, s["keyframe"])[0]),
                          "--prompt", action_prompt(v, loc, char, prod, cat, s), "--seconds", str(min(ACTION_MAX, dur + 0.2)),
-                         "--seed", str(char["action"]["seed"]), "--out", clip], os.path.join(work, f"log_{sid}.txt"))
+                         "--seed", str(char["action"]["seed"]), "--interp", interp_pref, "--encoder", enc_pref,
+                         "--out", clip], os.path.join(work, f"log_{sid}.txt"))
                     if lib:
                         os.makedirs(os.path.dirname(lib), exist_ok=True)
                         shutil.copy(clip, lib)
@@ -309,8 +336,40 @@ def build(a: argparse.Namespace, pr: Progress) -> None:
                       "dur": round(i["dur"], 3), "voice": i["voice"], "voice_at": i["voice_at"],
                       "vin": round(i["vin"], 3), "ain": round(i["ain"], 3), "caption": s.get("line") or s.get("vo")})
         t += i["dur"]
+
+    # Word-level alignment cho karaoke ASS
+    if opts and opts.get("subtitle_style", "karaoke") == "karaoke":
+        wjobs = [
+            {
+                "id": sh["id"], "wav": sh["voice"], "text": sh.get("caption") or "",
+                "clip_start": sh["start"], "clip_dur": sh["dur"],
+                "ain": sh["ain"], "voice_at": sh["voice_at"],
+            }
+            for sh in shots if (sh.get("caption") or "").strip()
+        ]
+        wmap = word_align.align_timeline_words(wjobs, whisper_py=WHISPER_PY, cache_dir=work)
+        for sh in shots:
+            if sh["id"] in wmap:
+                sh["words"] = wmap[sh["id"]]
+
+    # Chuẩn bị thẻ SKU PiP + BGM nếu có trong render_opts
+    tl_extra: dict = {}
+    if opts is not None:
+        tl_extra["render_opts"] = opts
+        if opts.get("bgm"):
+            bp = bgm.resolve_bgm(opts["bgm"], ROOT)
+            if bp:
+                tl_extra["bgm_path"] = str(bp)
+        if opts.get("sku_pip"):
+            skus = prod.get("skus") or {}
+            first_sku = next(iter(skus.values()), None)
+            if isinstance(first_sku, dict) and first_sku.get("ref") and os.path.isfile(rel(first_sku["ref"])):
+                pip_out = os.path.join(work, "overlay", "sku_pip.png")
+                broll_render.build_pip_card(rel(first_sku["ref"]), pip_out, canvas_w=int(target_size[0]))
+                tl_extra["sku_pip_png"] = pip_out
+
     with open(os.path.join(work, "timeline.json"), "w", encoding="utf-8") as f:
-        json.dump({"size": v["size"], "overlays": v.get("overlays", []), "shots": shots}, f, ensure_ascii=False, indent=1)
+        json.dump({"size": target_size, "overlays": v.get("overlays", []), "shots": shots, **tl_extra}, f, ensure_ascii=False, indent=1)
 
     import assemble
     out = os.path.join(vdir, f"{v['id']}.mp4")

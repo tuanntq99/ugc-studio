@@ -56,6 +56,7 @@ def storyboard_context(product_id: str, char_id: str, location: str) -> dict:
     return {
         "product": {"name": prod["name"], "facts": prod["facts"]["items"], "promo": prod.get("promo", {}).get("items", []),
                     "banned_phrases": prod["banned_phrases"], "rules": prod["rules"], "refs": list(prod.get("refs") or {}),
+                    "broll": list(prod.get("broll") or {}),
                     "skus": list(prod.get("skus", {})), "can_stand": can_stand},
         "poses": pose_list,
         "actions": [{"name": k, "type": a["type"], "max_s": a["max_s"], "status": a["status"]} for k, a in cat.items()],

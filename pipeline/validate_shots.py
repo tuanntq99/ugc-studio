@@ -18,7 +18,7 @@ POSES = poses()
 ROOT = cfg.data_root()  # real-character/
 TALK_MAX = 81 / 25          # 1 cửa sổ InfiniteTalk
 RATE_MAX = 4.6              # âm tiết/giây, nhịp TikTok nhanh nhưng còn rõ chữ (câu mẫu Veo: 3,6)
-TYPES = {"talk", "action", "insert", "library"}
+TYPES = {"talk", "action", "insert", "library", "broll"}
 
 
 def syllables(text: str) -> int:
@@ -85,6 +85,19 @@ def check(v: dict) -> list[dict]:
             r = prod["refs"].get(s.get("ref", ""))
             if not r or not os.path.exists(os.path.join(ROOT, r["image"])):
                 add("error", "ref_missing", f"{sid}: ảnh sản phẩm '{s.get('ref')}' không có", sid)
+        if typ == "broll":
+            br_key = s.get("broll")
+            sku_key = s.get("sku")
+            if br_key:
+                br = (prod.get("broll") or {}).get(br_key)
+                if not isinstance(br, dict) or not br.get("video") or not os.path.exists(os.path.join(ROOT, br["video"])):
+                    add("error", "broll_missing", f"{sid}: clip B-roll '{br_key}' không có", sid)
+            else:
+                skus = prod.get("skus") or {}
+                use_sku = sku_key or next(iter(skus), None)
+                sku_d = skus.get(use_sku) if use_sku else None
+                if not isinstance(sku_d, dict) or not sku_d.get("ref") or not os.path.exists(os.path.join(ROOT, sku_d["ref"])):
+                    add("error", "broll_sku_missing", f"{sid}: B-roll thiếu clip và thiếu ảnh SKU '{use_sku or ''}'", sid)
         m = s.get("mood")
         if m and m not in moods.KEYS:
             add("error", "mood_unknown", f"{sid}: cảm xúc '{m}' không có", sid)

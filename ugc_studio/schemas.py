@@ -2,15 +2,24 @@
 from . import voices
 
 MOVES = ["zoom_in", "zoom_out", "pan", "hold"]
-TYPES = ["talk", "action", "insert", "library"]
+TYPES = ["talk", "action", "insert", "library", "broll"]
 
 
 def shot(ctx: dict) -> dict:
     poses = [p["name"] for p in ctx.get("poses") or []]
     actions = [a["name"] for a in ctx.get("actions") or []]
-    refs = list((ctx.get("product") or {}).get("refs") or [])
+    prod = ctx.get("product") or {}
+    refs = list(prod.get("refs") or [])
+    brolls = list(prod.get("broll") or [])
+    skus = list(prod.get("skus") or [])
     allow_insert = ctx.get("allow_insert") is not False and bool(refs)
-    types = [t for t in TYPES if (t != "insert" or allow_insert) and (t not in ("action", "library") or actions)]
+    allow_broll = bool(brolls or skus)
+    types = [
+        t for t in TYPES
+        if (t != "insert" or allow_insert)
+        and (t != "broll" or allow_broll)
+        and (t not in ("action", "library") or actions)
+    ]
     props: dict = {
         "id": {"type": "string"},
         "type": {"enum": types or ["talk"]},
@@ -28,6 +37,11 @@ def shot(ctx: dict) -> dict:
         props["action"] = {"enum": actions}
     if allow_insert:
         props["ref"] = {"enum": refs}
+    if brolls:
+        props["broll"] = {"enum": brolls}
+    if skus:
+        props["sku"] = {"enum": skus}
+    if allow_insert or allow_broll:
         props["move"] = {"enum": MOVES}
     return {
         "type": "object",

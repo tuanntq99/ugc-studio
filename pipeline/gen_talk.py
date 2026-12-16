@@ -11,7 +11,8 @@ import subprocess
 import tempfile
 import time
 
-from gen_video import COMFY_OUT, WAN_NEG, frames_of, queue, to_mp4, upload
+from gen_video import COMFY_OUT, WAN_NEG, comfy_supports_save_video, frames_of, queue, saved_video_from_history, to_mp4, upload
+from video_enc import video_codec_args
 
 FPS = 25
 WIN = 81
@@ -47,7 +48,7 @@ def trim(path: str, start: float, end: float) -> str:
 
 
 def build(image: str, audio: str, prompt: str, w: int, h: int, windows: int, seed: int, steps: int, prefix: str,
-          audio_scale: float = 1.0) -> dict:
+          audio_scale: float = 1.0, direct_video: bool = False) -> dict:
     wf = {
         "unet": {"class_type": "UNETLoader", "inputs": {"unet_name": "Wan2_1-I2V-14B-480p_fp8_e4m3fn_scaled_KJ.safetensors", "weight_dtype": "default"}},
         "lora": {"class_type": "LoraLoaderModelOnly", "inputs": {"model": ["unet", 0], "lora_name": "lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors", "strength_model": 1.0}},
@@ -83,7 +84,11 @@ def build(image: str, audio: str, prompt: str, w: int, h: int, windows: int, see
             wf[f"cut{k}"] = {"class_type": "ImageFromBatch", "inputs": {"image": [f"d{k}", 0], "batch_index": MOTION, "length": WIN - MOTION}}
             wf[f"acc{k}"] = {"class_type": "ImageBatch", "inputs": {"image1": acc, "image2": [f"cut{k}", 0]}}
             acc = [f"acc{k}", 0]
-    wf["save"] = {"class_type": "SaveImage", "inputs": {"images": acc, "filename_prefix": prefix}}
+    if direct_video:
+        wf["vid"] = {"class_type": "CreateVideo", "inputs": {"images": acc, "fps": float(FPS)}}
+        wf["save"] = {"class_type": "SaveVideo", "inputs": {"video": ["vid", 0], "filename_prefix": prefix, "format": "mp4"}}
+    else:
+        wf["save"] = {"class_type": "SaveImage", "inputs": {"images": acc, "filename_prefix": prefix}}
     return wf
 
 
@@ -101,6 +106,8 @@ def main() -> None:
     ap.add_argument("--mux-audio", help="track ghép vào video cuối (vd. track có tiếng phòng); --audio nên là giọng sạch cho model nghe")
     ap.add_argument("--trim-silence", action="store_true",
                     help="bỏ lặng đầu/cuối (giữ 0,2 s trước và 0,3 s sau lời) để không render cửa sổ thừa; --mux-audio cắt cùng mốc")
+    ap.add_argument("--save-image", action="store_true", help="ép xuất PNG rời (tắt SaveVideo trực tiếp)")
+    ap.add_argument("--encoder", default="auto", choices=["auto", "nvenc", "libx264"])
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
@@ -114,20 +121,29 @@ def main() -> None:
         dur = end - start
     need = math.ceil(dur * FPS)
     windows = 1 + max(0, math.ceil((need - WIN) / (WIN - MOTION)))
-    print(f"Giọng {dur:.2f}s = {need} khung -> {windows} cửa sổ x {WIN} khung", flush=True)
+    direct = (not a.save_image) and comfy_supports_save_video()
+    print(f"Giọng {dur:.2f}s = {need} khung -> {windows} cửa sổ x {WIN} khung ({'SaveVideo' if direct else 'SaveImage'})", flush=True)
 
     prefix = f"talk_{int(time.time())}"
     t0 = time.time()
-    queue(build(upload(a.image), upload(a.audio), a.prompt, a.w, a.h, windows, a.seed, a.steps, prefix, a.audio_scale))
-    frames = frames_of(prefix)[:need]
+    hist = queue(build(upload(a.image), upload(a.audio), a.prompt, a.w, a.h, windows, a.seed, a.steps, prefix, a.audio_scale, direct_video=direct))
     silent = os.path.join(tempfile.gettempdir(), prefix + ".mp4")
-    to_mp4(frames, FPS, silent)
+    mp4_raw = saved_video_from_history(hist, prefix) if direct else None
+    if mp4_raw:
+        # Cắt đúng `need` khung từ file mp4 trực tiếp của ComfyUI
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", mp4_raw, "-frames:v", str(need),
+                        *video_codec_args(a.encoder, crf=16), silent], check=True)
+        n_frames = need
+    else:
+        frames = frames_of(prefix)[:need]
+        n_frames = len(frames)
+        to_mp4(frames, FPS, silent, encoder=a.encoder)
     vf = ["-c:v", "copy"]
     if a.phone_look:
-        vf = ["-vf", PHONE_LOOK, "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p"]
+        vf = ["-vf", PHONE_LOOK, *video_codec_args(a.encoder, crf=18)]
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", silent, "-i", a.mux_audio or a.audio, "-map", "0:v", "-map", "1:a",
                     *vf, "-c:a", "aac", "-b:a", "160k", "-shortest", a.out], check=True)
-    print(f"-> {a.out} ({len(frames)} khung @ {FPS} fps)\nTổng thời gian: {(time.time() - t0) / 60:.1f} phút", flush=True)
+    print(f"-> {a.out} ({n_frames} khung @ {FPS} fps)\nTổng thời gian: {(time.time() - t0) / 60:.1f} phút", flush=True)
 
 
 if __name__ == "__main__":

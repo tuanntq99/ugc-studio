@@ -63,7 +63,7 @@ def main() -> None:
         threading.Thread(target=_cleanup, daemon=True).start()
     api = Api()
     window = webview.create_window("UGC Studio", str(UI), js_api=api, width=1280, height=800,
-                                   min_size=(1280, 720))
+                                   min_size=(860, 640))
     window.events.shown += lambda: log.info("window shown")
 
     def _on_closing():

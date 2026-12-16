@@ -3,6 +3,7 @@
 Đường dẫn trả cho UI: tương đối so với DATA_ROOT (posix), hoặc tương đối so với APP_TMP với ảnh tạm
 (khóa "tmp"). Không bao giờ trả đường dẫn tuyệt đối của máy.
 """
+import atexit
 import base64
 import binascii
 import copy
@@ -27,9 +28,11 @@ from PIL import Image
 from . import doctor as doctor_mod
 from . import comfy, hw, intake, keystore, paths, policy, render, schemas, script, sku_images, store, voices
 from . import chars as chars_mod
+from . import broll as broll_mod
 from . import models as models_mod
 from . import patterns as patterns_mod
 from . import install_cfg, pattern_ingest, setup_detect, setup_runner, storage, updater
+from .media_server import MediaServer
 from .claude_bridge import MESSAGES, BridgeError, BridgeResult, redact, run_json
 from .validate import check_shots
 from .jobs import JobError, JobRunner
@@ -175,7 +178,27 @@ class Api:
         self._voice_jobs: list[str] = []        # việc giọng (thêm mẫu, đọc thử) để render biết mà chờ
         self._voice_lock = threading.Lock()
         self._voice_writing = False             # đang Khóa (voice_ref.py --apply ghi char.json)
+        self._media_srv = MediaServer(lambda: paths.DATA_ROOT)
+        atexit.register(self._media_srv.stop)
         purge_tmp()
+
+    def _bgm_list(self) -> list[dict]:
+        if str(paths.SCRIPTS) not in sys.path:
+            sys.path.insert(0, str(paths.SCRIPTS))
+        import bgm
+        return bgm.list_bgm(paths.DATA_ROOT)
+
+    def _encoder_label(self) -> str:
+        if str(paths.SCRIPTS) not in sys.path:
+            sys.path.insert(0, str(paths.SCRIPTS))
+        import video_enc
+        return video_enc.encoder_label("auto")
+
+    @_safe
+    def media_url(self, rel):
+        """URL HTTP 127.0.0.1 phát trực tiếp media nằm trong DATA_ROOT (hỗ trợ Range 206 cho WebView2)."""
+        p = self._data_file(rel)
+        return {"url": self._media_srv.url_for(p)}
 
     # ---- helpers ----
     def _timeout(self) -> int:
@@ -305,7 +328,10 @@ class Api:
                 "compose_exists": bool(comp_rel and (paths.DATA_ROOT / comp_rel).is_file()),
                 "bg_cleaned": bool(info.get("bg_cleaned", False)),
             }
-        return {"id": pid, "product": d, "sku_meta": sku_meta}
+        br = []
+        for item in broll_mod.list_broll(d, paths.DATA_ROOT):
+            br.append({**item, "url": self._media_srv.url_for(item["video"]) if item.get("exists") else None})
+        return {"id": pid, "product": d, "sku_meta": sku_meta, "broll_list": br}
 
     @_safe
     def update_product(self, pid, patch):
@@ -1074,8 +1100,18 @@ class Api:
         for p in ctx["poses"]:
             kf = keyframe_path(char, location, pid, p["name"]) if p["has_keyframe"] else None
             poses.append({**p, "keyframe": Path(kf).as_posix() if kf else None})
+        prod_ctx = ctx.get("product") or {}
+        broll_items = []
+        try:
+            real_prod = self._product(pid)
+            for item in broll_mod.list_broll(real_prod, paths.DATA_ROOT):
+                broll_items.append({**item, "url": self._media_srv.url_for(item["video"]) if item.get("exists") else None})
+        except Exception:
+            broll_items = [{"slug": k, "label": k, "exists": True} for k in (prod_ctx.get("broll") or [])]
+        skus_list = list(prod_ctx.get("skus") or [])
         return {"types": list(schemas.TYPES), "poses": poses, "actions": ctx["actions"],
-                "refs": ctx["product"]["refs"], "limits": ctx["limits"], "platforms": policy.platform_options()}
+                "refs": prod_ctx.get("refs") or [], "broll": broll_items, "skus": skus_list,
+                "bgm_list": self._bgm_list(), "limits": ctx["limits"], "platforms": policy.platform_options()}
 
     @_safe
     def validate(self, shots, pid=None, platforms=None):
@@ -1215,7 +1251,18 @@ class Api:
     def render_preflight(self, vid):
         vdir = self._vid(vid)
         r = render.preflight(vdir.name)
-        return {**r, "mp4_url": self._mp4(vdir)[1]}
+        shots = self._read_shots(vdir)
+        mp4_p = vdir / f"{vdir.name}.mp4"
+        draft_p = vdir / "work" / "draft_preview.mp4"
+        return {
+            **r,
+            "mp4_url": self._mp4(vdir)[1],
+            "inline_video_url": self._media_srv.url_for(mp4_p) if mp4_p.is_file() else None,
+            "draft_video_url": self._media_srv.url_for(draft_p) if draft_p.is_file() else None,
+            "render_opts": render.render_opts_of(shots),
+            "bgm_list": self._bgm_list(),
+            "encoder": self._encoder_label(),
+        }
 
     @_safe
     def render_start(self, vid, mode="all"):
@@ -1252,16 +1299,109 @@ class Api:
                 log_tail = render._tail(vdir / "work" / "log_app.txt")
         stats = render.load_stats()
         est = render.estimate_remaining(shots, prog if state == "running" else None, render.k_factor(stats))
-        changed = render.changed_shots(shots, render.read_used(vdir.name), render.keyframe_stamps(shots))
+        used = render.read_used(vdir.name)
+        changed = render.changed_shots(shots, used, render.keyframe_stamps(shots))
         kept = sum(1 for s in shots.get("shots", []) if s.get("id") not in changed
                    and (vdir / "work" / "shots" / f"{s.get('id')}.mp4").is_file())
+        shot_urls = {}
+        for s in shots.get("shots", []):
+            sid = s.get("id")
+            sp = vdir / "work" / "shots" / f"{sid}.mp4"
+            if sid and sp.is_file():
+                u = self._media_srv.url_for(sp)
+                if u:
+                    shot_urls[sid] = u
+        mp4_p = vdir / f"{vdir.name}.mp4"
+        draft_p = vdir / "work" / "draft_preview.mp4"
         return {"state": state, "progress": prog, "message": message, "changed": changed, "kept": kept,
-                "pace": script.pace_of(shots), "pace_changed": render.pace_changed(shots, render.read_used(vdir.name)),
+                "pace": script.pace_of(shots), "pace_changed": render.pace_changed(shots, used),
+                "render_opts": render.render_opts_of(shots),
+                "render_opts_changed": render.render_opts_changed(shots, used),
                 "elapsed": prog.get("elapsed") if prog else None,
                 "estimate_min": round(est, 1), "estimate_note": "" if stats else render.ESTIMATE_NOTE,
-                "mp4": mp4, "mp4_url": mp4_url, "caption": self._caption(vdir), "log_tail": log_tail,
+                "mp4": mp4, "mp4_url": mp4_url,
+                "inline_video_url": self._media_srv.url_for(mp4_p) if mp4_p.is_file() else None,
+                "draft_video_url": self._media_srv.url_for(draft_p) if draft_p.is_file() else None,
+                "shot_urls": shot_urls,
+                "bgm_list": self._bgm_list(),
+                "encoder": self._encoder_label(),
+                "caption": self._caption(vdir), "log_tail": log_tail,
                 "interrupted": bool(st.get("interrupted")),
                 "order": [{"id": s.get("id"), "type": s.get("type")} for s in render.pipeline_order(shots)]}
+
+    @_safe
+    def set_render_opts(self, vid, opts):
+        """Lưu render_opts (độ phân giải, karaoke, safe-zone, BGM, PiP, fast_draft) không cần render lại cảnh AI."""
+        vdir = self._vid(vid)
+        clean = render.normalize_render_opts(opts)
+
+        def write():
+            d = self._read_shots(vdir)
+            d["render_opts"] = clean
+            store.atomic_write_json(vdir / "shots.json", d)
+
+        try:
+            render.RUNNER.run_if_idle(vdir.name, write)
+        except render.BusyError:
+            raise ApiError("busy", "Video này đang render, đợi xong hoặc hủy trước khi đổi cài đặt.")
+        return {"ok": True, "render_opts": clean}
+
+    @_safe
+    def preview_draft_video(self, vid):
+        """Dựng video nháp 720p (0 giây GPU ComfyUI) và trả URL phát inline."""
+        vdir = self._vid(vid)
+        t0 = time.monotonic()
+        try:
+            out = render.build_fast_draft(vdir.name, data_root=paths.DATA_ROOT)
+        except Exception as e:
+            raise ApiError("render", f"Không dựng được bản nháp nhanh: {e}")
+        return {"ok": True, "url": self._media_srv.url_for(out), "seconds": round(time.monotonic() - t0, 2)}
+
+    @_safe
+    def pick_video_file(self):
+        return self._pick_one("Chọn clip B-roll cận sản phẩm", ("Video (*.mp4;*.mov;*.webm;*.mkv)",))
+
+    @_safe
+    def add_product_broll(self, pid, token, slug=None, label=""):
+        pid = _slug(pid)
+        src = self._picked_path(token, "clip video")
+        try:
+            item = broll_mod.add_broll_clip(pid, src, slug=slug, label=label, data_root=paths.DATA_ROOT)
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+        except FileNotFoundError as e:
+            raise ApiError("not_found", str(e))
+        item["url"] = self._media_srv.url_for(item["video"]) if item.get("exists") else None
+        return {"ok": True, "item": item}
+
+    @_safe
+    def delete_product_broll(self, pid, slug):
+        pid = _slug(pid)
+        try:
+            ok = broll_mod.delete_broll_clip(pid, slug, data_root=paths.DATA_ROOT)
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+        return {"ok": ok}
+
+    @_safe
+    def list_bgm(self):
+        return {"items": self._bgm_list()}
+
+    @_safe
+    def pick_bgm_file(self):
+        return self._pick_one("Chọn file nhạc nền BGM", ("Audio (*.mp3;*.ogg;*.wav;*.m4a)",))
+
+    @_safe
+    def add_bgm(self, token, name=""):
+        src = self._picked_path(token, "nhạc nền")
+        if src.suffix.lower() not in {".ogg", ".mp3", ".wav", ".m4a"}:
+            raise ApiError("invalid", "Nhạc nền phải là .ogg/.mp3/.wav/.m4a")
+        bdir = paths.DATA_ROOT / "bgm"
+        bdir.mkdir(parents=True, exist_ok=True)
+        stem = broll_mod._slugify(name or src.stem)
+        dst = bdir / f"{stem}{src.suffix.lower()}"
+        shutil.copy2(src, dst)
+        return {"ok": True, "id": stem, "items": self._bgm_list()}
 
     @_safe
     def render_cancel(self, vid):

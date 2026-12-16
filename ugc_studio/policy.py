@@ -257,7 +257,7 @@ def script_items(shots: dict, product: dict, caption: str | None, product_poses:
         items.append(_item("S2", "ok", "Policy: kêu gọi mua nằm sau phần giới thiệu."))
 
     def has_product(s: dict) -> bool:
-        if s.get("type") == "insert":
+        if s.get("type") in ("insert", "broll"):
             return True
         kf = s.get("keyframe")
         if kf:
@@ -272,8 +272,20 @@ def script_items(shots: dict, product: dict, caption: str | None, product_poses:
             return True
         return bool(refs)
 
+    def _valid_prod_shot(s: dict) -> bool:
+        t = s.get("type")
+        if t == "insert":
+            return s.get("ref") in refs
+        if t == "broll":
+            br = product.get("broll") or {}
+            sk = product.get("skus") or {}
+            if s.get("broll"):
+                return s.get("broll") in br
+            return bool((s.get("sku") in sk) or main_sku(product))
+        return has_product(s)
+
     # S3
-    prod_shots = [s for s in sl if has_product(s) and (s.get("type") != "insert" or s.get("ref") in refs)]
+    prod_shots = [s for s in sl if has_product(s) and _valid_prod_shot(s)]
     if not _has_real_ref(product):
         items.append(_item("S3", "error", "Policy: sản phẩm chưa có ảnh thật để đối chiếu (S3).",
                            hint="Thêm ảnh SKU thật vào sản phẩm."))
@@ -296,7 +308,7 @@ def script_items(shots: dict, product: dict, caption: str | None, product_poses:
         items.append(_item("S4", "ok", f"Policy: sản phẩm xuất hiện {prod_s:.1f} giây."))
 
     # S5
-    kinds = {(s.get("type"), s.get("keyframe") or s.get("ref")) for s in sl if has_product(s)}
+    kinds = {(s.get("type"), s.get("keyframe") or s.get("ref") or s.get("broll") or s.get("sku")) for s in sl if has_product(s)}
     if len(kinds) >= 2:
         items.append(_item("S5", "ok", f"Policy: sản phẩm xuất hiện ở {len(kinds)} góc khác nhau."))
     else:
