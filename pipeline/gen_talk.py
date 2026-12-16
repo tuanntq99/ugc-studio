@@ -14,7 +14,7 @@ import time
 from gen_video import COMFY_OUT, WAN_NEG, comfy_supports_save_video, frames_of, queue, saved_video_from_history, to_mp4, upload
 from video_enc import video_codec_args
 
-TALK_NEG = WAN_NEG + ", morphing product, melting bottle, changing label, jump cut, scene cut, sudden camera switch, split screen"
+TALK_NEG = WAN_NEG + ", morphing product, melting object, changing label, jump cut, scene cut, sudden camera switch, split screen"
 
 FPS = 25
 WIN = 81

@@ -381,7 +381,7 @@ def build(a: argparse.Namespace, pr: Progress) -> None:
         unified_prompt = (
             f"{loc['prompt']} A {char['look']} {pose_desc}. {char['talk']['style']} "
             f"Continuous single uninterrupted handheld shot, smooth natural motion, steady framing, "
-            f"bottle label stays clear and legible, warm expressive facial reactions matching the voice, no cuts."
+            f"product shape, color, and details stay clear and steady, warm expressive facial reactions matching the voice, no cuts."
         ).strip()
         n_windows = 1 + max(0, math.ceil((math.ceil(total_dur * 25) - 81) / 72))
 
