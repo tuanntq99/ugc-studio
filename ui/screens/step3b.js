@@ -310,7 +310,7 @@ export async function render(ctx, wiz) {
       if (kfPose && kfPose.keyframe) getKf(kfPose.keyframe).then((im) => { if (im && im.data_url) { mediaSlot.textContent = ""; mediaSlot.append(h("img", { src: im.data_url, alt: `Keyframe ${kfPose.name}` })); } });
     }
     if (s.type === "action" || s.type === "library") {
-      fields.push(mkSelect("action", "Hành động", opt.actions.filter((a) => a.type === s.type).map((a) => ({ value: a.name, label: `${a.name} · tối đa ${a.max_s} giây${a.status === "tested" ? "" : " · chưa thử"}` })), s.action, (v) => edit("action", v)));
+      fields.push(mkSelect("action", "Hành động", opt.actions.filter((a) => a.type === s.type).map((a) => ({ value: a.name, label: `${a.label || a.name} (${a.name}) · ≤${a.max_s}s${a.has_clip ? " [0s GPU]" : a.status === "tested" ? "" : " · mới"}` })), s.action, (v) => edit("action", v)));
     }
     if (s.type === "insert") fields.push(mkSelect("ref", "Ảnh sản phẩm (ref)", opt.refs.map((r) => ({ value: r, label: r })), s.ref, (v) => edit("ref", v)));
     if (s.type === "broll") {

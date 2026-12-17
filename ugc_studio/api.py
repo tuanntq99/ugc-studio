@@ -27,8 +27,10 @@ from PIL import Image
 
 from . import doctor as doctor_mod
 from . import comfy, hw, intake, keystore, paths, policy, render, schemas, script, sku_images, store, voices
-from . import chars as chars_mod
+from . import actions as actions_mod
 from . import broll as broll_mod
+from . import chars as chars_mod
+from . import hooks as hooks_mod
 from . import models as models_mod
 from . import patterns as patterns_mod
 from . import install_cfg, pattern_ingest, setup_detect, setup_runner, storage, updater
@@ -1109,7 +1111,18 @@ class Api:
         except Exception:
             broll_items = [{"slug": k, "label": k, "exists": True} for k in (prod_ctx.get("broll") or [])]
         skus_list = list(prod_ctx.get("skus") or [])
-        return {"types": list(schemas.TYPES), "poses": poses, "actions": ctx["actions"],
+        act_meta = {a["id"]: a for a in actions_mod.list_actions(char=char, location=location, product=pid)}
+        enriched_actions = [
+            {
+                **a,
+                "label": act_meta.get(a["name"], {}).get("label") or a["name"],
+                "category": act_meta.get(a["name"], {}).get("category") or "handheld",
+                "has_clip": bool(act_meta.get(a["name"], {}).get("has_clip")),
+                "clips_count": int(act_meta.get(a["name"], {}).get("clips_count") or 0),
+            }
+            for a in (ctx.get("actions") or [])
+        ]
+        return {"types": list(schemas.TYPES), "poses": poses, "actions": enriched_actions,
                 "refs": prod_ctx.get("refs") or [], "broll": broll_items, "skus": skus_list,
                 "bgm_list": self._bgm_list(), "limits": ctx["limits"], "platforms": policy.platform_options()}
 
@@ -1267,6 +1280,14 @@ class Api:
                             out.append(p.stem)
         return out
 
+    @staticmethod
+    def _one_shot_action_presets() -> list[dict]:
+        return [
+            {"id": a["id"], "label": a["label"], "category": a["category"]}
+            for a in actions_mod.list_actions()
+            if a.get("one_shot_ok")
+        ]
+
     @_safe
     def render_preflight(self, vid):
         vdir = self._vid(vid)
@@ -1281,6 +1302,7 @@ class Api:
             "draft_video_url": self._media_srv.url_for(draft_p) if draft_p.is_file() else None,
             "render_opts": render.render_opts_of(shots),
             "hero_poses": self._hero_poses(shots),
+            "action_presets": self._one_shot_action_presets(),
             "bgm_list": self._bgm_list(),
             "encoder": self._encoder_label(),
         }
@@ -1339,6 +1361,7 @@ class Api:
                 "render_opts": render.render_opts_of(shots),
                 "render_opts_changed": render.render_opts_changed(shots, used),
                 "hero_poses": self._hero_poses(shots),
+                "action_presets": self._one_shot_action_presets(),
                 "elapsed": prog.get("elapsed") if prog else None,
                 "estimate_min": round(est, 1), "estimate_note": "" if stats else render.ESTIMATE_NOTE,
                 "mp4": mp4, "mp4_url": mp4_url,
@@ -2434,8 +2457,8 @@ class Api:
             raise ApiError("invalid", str(e))
 
     @_safe
-    def list_patterns(self, category=None):
-        return {"patterns": patterns_mod.list_patterns(category)}
+    def list_patterns(self, category=None, platform=None, status=None, q=None):
+        return {"patterns": patterns_mod.list_patterns(category, platform=platform, status=status, q=q)}
 
     @_safe
     def get_pattern(self, pid):
@@ -2526,6 +2549,145 @@ class Api:
     def restore_default_patterns(self):
         restored = patterns_mod.restore_defaults()
         return {"restored": restored, "patterns": patterns_mod.list_patterns()}
+
+    @_safe
+    def extract_pattern_from_video(self, vid, pid, name, platforms=None, framework="custom"):
+        vdir = self._vid(vid)
+        try:
+            pat = patterns_mod.extract_pattern_from_video(
+                vdir.name, pid, name, platforms=platforms, framework=framework or "custom"
+            )
+            return {"pattern": pat}
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+
+    # ---- Kho Hook Bank ----
+    @_safe
+    def list_hooks(self, platform=None, category=None, hook_type=None, status=None, q=None):
+        return {"hooks": hooks_mod.list_hooks(platform=platform, category=category, hook_type=hook_type, status=status, q=q)}
+
+    @_safe
+    def save_hook(self, hid, data, overwrite=True):
+        try:
+            return {"hook": hooks_mod.save_hook(hid, data, overwrite=bool(overwrite))}
+        except FileExistsError:
+            raise ApiError("exists", f"Hook '{hid}' đã tồn tại")
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+
+    @_safe
+    def delete_hook(self, hid):
+        try:
+            return {"deleted": hooks_mod.delete_hook(hid)}
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+
+    @_safe
+    def set_hook_status(self, hid, status):
+        try:
+            return {"hook": hooks_mod.set_hook_status(hid, status)}
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+
+    @_safe
+    def restore_default_hooks(self):
+        restored = hooks_mod.restore_defaults()
+        return {"restored": restored, "hooks": hooks_mod.list_hooks()}
+
+    # ---- Kho Action & Clip Tái Dùng ----
+    def _attach_clip_urls(self, clips: list[dict]) -> list[dict]:
+        out = []
+        for cl in clips:
+            url = self._media_srv.url_for(paths.DATA_ROOT / cl["rel"]) if cl.get("rel") else None
+            out.append({**cl, "url": url})
+        return out
+
+    @_safe
+    def list_actions(self, category=None, action_type=None, status=None, q=None, char=None, location=None, product=None):
+        items = actions_mod.list_actions(
+            category=category, action_type=action_type, status=status, q=q,
+            char=char, location=location, product=product,
+        )
+        for it in items:
+            it["clips"] = self._attach_clip_urls(it.get("clips") or [])
+            it["preview_url"] = next((c["url"] for c in it["clips"] if c.get("url")), None)
+        return {"actions": items}
+
+    @_safe
+    def save_action(self, key, data, overwrite=True):
+        try:
+            return {"action": actions_mod.save_action(key, data, overwrite=bool(overwrite))}
+        except FileExistsError:
+            raise ApiError("exists", f"Hành động '{key}' đã tồn tại")
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+
+    @_safe
+    def delete_action(self, key):
+        try:
+            return {"deleted": actions_mod.delete_action(key)}
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+
+    @_safe
+    def set_action_status(self, key, status):
+        try:
+            return {"action": actions_mod.set_action_status(key, status)}
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+
+    @_safe
+    def restore_default_actions(self):
+        restored = actions_mod.restore_defaults()
+        items = actions_mod.list_actions()
+        for it in items:
+            it["clips"] = self._attach_clip_urls(it.get("clips") or [])
+            it["preview_url"] = next((c["url"] for c in it["clips"] if c.get("url")), None)
+        return {"restored": restored, "actions": items}
+
+    @_safe
+    def list_action_clips(self, char=None, location=None, product=None):
+        return {"clips": self._attach_clip_urls(actions_mod.list_action_clips(char=char, location=location, product=product))}
+
+    @_safe
+    def promote_shot_to_library(self, vid, shot_id, action_key, label=None, category=None, shared=False, prompt=None):
+        vdir = self._vid(vid)
+        try:
+            res = actions_mod.promote_shot_to_library(
+                vdir.name, shot_id, action_key,
+                label=label, category=category, shared=bool(shared), prompt=prompt,
+            )
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+        except FileNotFoundError as e:
+            raise ApiError("not_found", str(e))
+        res["clip_url"] = self._media_srv.url_for(paths.DATA_ROOT / res["clip_rel"])
+        return {"ok": True, **res}
+
+    @_safe
+    def import_action_clip(self, char, location, action_key, token, product=None, label=None, category="handheld", prompt=None, shared=False):
+        src = self._picked_path(token, "clip hành động")
+        try:
+            res = actions_mod.import_action_clip(
+                char, location, action_key, src,
+                product=product or "", label=label, category=category or "handheld",
+                prompt=prompt, shared=bool(shared),
+            )
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+        except FileNotFoundError as e:
+            raise ApiError("not_found", str(e))
+        res["clip_url"] = self._media_srv.url_for(paths.DATA_ROOT / res["clip_rel"])
+        return {"ok": True, **res}
+
+    @_safe
+    def delete_action_clip(self, rel_path):
+        try:
+            return {"deleted": actions_mod.delete_action_clip(rel_path)}
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+        except FileNotFoundError as e:
+            raise ApiError("not_found", str(e))
 
     @_safe
     def clone_video_hook(self, vid, new_hook=None, pattern_id=None):

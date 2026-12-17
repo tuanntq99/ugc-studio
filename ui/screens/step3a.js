@@ -32,6 +32,10 @@ export async function ensureS3(ctx) {
     s3.productCategory = prod && !prod.error ? (prod.product?.category || prod.category || "") : "";
     const rawPats = lp && !lp.error && Array.isArray(lp.patterns) ? lp.patterns : [];
     s3.patterns = rankPatternsForCategory(rawPats, s3.productCategory);
+    if (st.preferredPatternId && s3.patterns.some((p) => p.id === st.preferredPatternId)) {
+      s3.patternId = st.preferredPatternId;
+      st.preferredPatternId = null;
+    }
     s3.refs = lr && !lr.error && Array.isArray(lr.refs) ? lr.refs : [];
     const prefC = set && !set.error ? set.last_char : null;
     const prefL = set && !set.error ? set.last_location : null;
@@ -52,6 +56,7 @@ export async function render(ctx, wiz) {
   const selLoc = h("select", { id: "loc", "aria-label": "Bối cảnh" });
   const selPat = h("select", { id: "pattern", "aria-label": "Công thức kịch bản" });
   const managePat = h("button", { type: "button", class: "btn-ghost btn-sm", id: "manage-patterns" }, "+ Quản lý / Thêm công thức");
+  const openLibBtn = h("button", { type: "button", class: "btn-ghost btn-sm", onclick: () => ctx.go("#library") }, "Mở Kho");
   const patPreview = h("div", { id: "pattern-preview", class: "card flat col", hidden: true, style: "padding:12px;gap:8px;background:var(--bg2)" });
   const go = h("button", { type: "button", class: "btn", id: "suggest" }, s3.angles ? "Gợi ý lại" : "Gợi ý hướng kể");
   const goChars = h("button", { type: "button", class: "btn-ghost btn-sm", hidden: true, onclick: () => ctx.go("#chars") }, "Mở Nhân vật & Giọng");
@@ -70,7 +75,7 @@ export async function render(ctx, wiz) {
         h("div", { class: "grow" },
           h("label", { class: "lbl", htmlFor: "pattern" }, "Công thức kịch bản (tùy chọn)"),
           selPat),
-        managePat),
+        managePat, openLibBtn),
       patPreview),
     h("div", { class: "row wrap" }, go, h("span", { class: "faint", id: "kfhint" }, "Chọn nhân vật, bối cảnh và (nếu muốn) công thức rồi bấm Gợi ý hướng kể.")), jobhost);
   wiz.main.append(pick, err, cards, editor);
@@ -162,8 +167,33 @@ export async function render(ctx, wiz) {
     const out = h("textarea", { id: "outline", rows: 6, value: a.outline.join("\n") });
     hook.addEventListener("input", () => { a.hook = hook.value; });
     out.addEventListener("input", () => { a.outline = out.value.split("\n").map((x) => x.trim()).filter(Boolean); });
+    const pickHookBtn = h("button", {
+      type: "button", class: "btn-ghost btn-sm",
+      onclick: async () => {
+        if (!ctx.api.list_hooks) return;
+        const rh = await ctx.api.list_hooks(null, s3.productCategory || null);
+        const list = (rh && rh.hooks) || [];
+        if (!list.length) { ctx.toast("Kho Hook đang trống."); return; }
+        const hov = ctx.dialog(`<div role="dialog" aria-labelledby="hk-pk-h" class="card col" style="max-width:600px;width:calc(100% - 32px);max-height:85vh;overflow:auto">
+          <div class="row" style="align-items:center"><h2 id="hk-pk-h" class="grow">Chọn Hook mẫu từ Kho Hook</h2><button type="button" class="btn-ghost btn-sm" id="hk-pk-x">Đóng</button></div>
+          <div class="col" style="gap:8px">${list.map((hk, idx) => `<button type="button" class="pat-item" style="text-align:left;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surf2);color:inherit;cursor:pointer" data-hki="${idx}">
+            <div style="font-weight:700">${hk.text.replace(/</g, "&lt;")}</div>
+            <div class="faint" style="font-size:12px">${(hk.platforms || []).join(", ")} · ${hk.hook_type}</div>
+          </button>`).join("")}</div>
+        </div>`);
+        hov.querySelector("#hk-pk-x").onclick = () => ctx.closeDialog();
+        hov.querySelectorAll("[data-hki]").forEach((b) => {
+          b.onclick = () => {
+            const chosen = list[Number(b.dataset.hki)];
+            if (chosen) { hook.value = chosen.text; a.hook = chosen.text; }
+            ctx.closeDialog();
+          };
+        });
+      },
+    }, "Chọn từ Kho Hook");
     editor.append(h("h3", {}, "Sửa hướng đã chọn"),
-      h("div", {}, h("label", { class: "lbl", htmlFor: "hook" }, "Hook (câu mở)"), hook),
+      h("div", {}, h("div", { class: "row", style: "justify-content:space-between;align-items:center" },
+        h("label", { class: "lbl", htmlFor: "hook" }, "Hook (câu mở)"), pickHookBtn), hook),
       h("div", {}, h("label", { class: "lbl", htmlFor: "outline" }, "Dàn ý (mỗi ý một dòng)"), out),
       h("p", { class: "faint" }, "Sửa xong bấm “Tiếp tục” để Claude viết storyboard theo hướng này."));
   }

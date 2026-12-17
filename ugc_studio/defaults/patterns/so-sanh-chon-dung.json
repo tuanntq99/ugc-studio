@@ -7,6 +7,13 @@
     "gia dụng",
     "thực phẩm bảo vệ sức khỏe"
   ],
+  "platforms": [
+    "tiktok",
+    "shorts"
+  ],
+  "framework": "us_vs_them",
+  "status": "tested",
+  "shot_mode_hint": "one_shot",
   "pace_hint": "gon",
   "hooks": [
     "Đừng chỉ nhìn vỏ ngoài, chọn [nhóm sản phẩm] cần soi đúng hai điểm này trên nhãn.",

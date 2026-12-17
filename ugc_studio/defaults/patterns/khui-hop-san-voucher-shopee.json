@@ -1,0 +1,62 @@
+{
+  "id": "khui-hop-san-voucher-shopee",
+  "name": "Mở hộp trực diện -> Khoe hoàn thiện -> Áp Voucher Shopee",
+  "categories": [
+    "mỹ phẩm",
+    "đồ gia dụng",
+    "thời trang",
+    "chung"
+  ],
+  "platforms": [
+    "shopee",
+    "tiktok"
+  ],
+  "framework": "unboxing_deal",
+  "status": "tested",
+  "shot_mode_hint": "one_shot",
+  "pace_hint": "sat",
+  "hooks": [
+    "Cầm trên tay đơn [tên sản phẩm] vừa khui, độ hoàn thiện làm khá chỉn chu luôn nè.",
+    "Ai đang săn mã video nhớ coi kỹ cận chất sản phẩm và quy cách hộp này trước khi chốt nha."
+  ],
+  "beats": [
+    {
+      "role": "unbox_hook",
+      "type": "talk",
+      "dur_range": [2.3, 3.1],
+      "mood": "haohung",
+      "guide": "Đưa thẳng sản phẩm/hộp vào khung hình giây đầu và nêu ấn tượng thiết kế"
+    },
+    {
+      "role": "detail_show",
+      "type": "talk",
+      "dur_range": [2.5, 3.2],
+      "mood": "nhonhe",
+      "guide": "Xoay nhìn chi tiết hoàn thiện, phụ kiện hoặc quy cách ghi trên bao bì"
+    },
+    {
+      "role": "key_usp",
+      "type": "talk",
+      "dur_range": [2.4, 3.1],
+      "mood": "nhonhe",
+      "guide": "Đọc đúng 1–2 thông số/công dụng cốt lõi từ facts"
+    },
+    {
+      "role": "deal_cta",
+      "type": "talk",
+      "dur_range": [2.2, 2.9],
+      "mood": "chot",
+      "guide": "Nhắc bấm giỏ góc trái kiểm tra voucher video hiện hành (chỉ nêu promo nếu verify_promo=true)"
+    }
+  ],
+  "cta_note": "Cho thấy hàng thật ngay giây 0–1; nhắc kiểm mã ưu đãi có sẵn ở giỏ hàng.",
+  "style_notes": [
+    "Thẳng thắn về giá trị thực tế, ưu tiên hình ảnh sản phẩm rõ ngay đầu",
+    "Phù hợp Shopee Video & phiên livestream săn mã"
+  ],
+  "avoid": [
+    "Không dính logo hay watermark TikTok/CapCut nếu đăng Shopee",
+    "Không bịa mức giảm giá cố định khi người bán chưa xác nhận"
+  ],
+  "source_refs": ["research:tiktok-shopee-shorts-2026"]
+}

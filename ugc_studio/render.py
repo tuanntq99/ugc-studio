@@ -35,6 +35,7 @@ DEFAULT_RENDER_OPTS = {
     "resolution": "1080p",
     "shot_mode": "one_shot",
     "hero_keyframe": "",
+    "action_preset": "",
     "subtitle_style": "karaoke",
     "safe_zone": "tiktok_shop",
     "bgm": "",
@@ -58,6 +59,10 @@ def normalize_render_opts(raw: dict | None) -> dict:
         hk = raw["hero_keyframe"].strip()
         if "/" not in hk and "\\" not in hk and ".." not in hk and re.fullmatch(r"[A-Za-z0-9_-]{0,60}", hk):
             d["hero_keyframe"] = hk
+    if isinstance(raw.get("action_preset"), str):
+        ap = raw["action_preset"].strip()
+        if "/" not in ap and "\\" not in ap and ".." not in ap and re.fullmatch(r"[a-z0-9_-]{0,60}", ap):
+            d["action_preset"] = ap
     if raw.get("subtitle_style") in ("karaoke", "static", "off"):
         d["subtitle_style"] = raw["subtitle_style"]
     if raw.get("safe_zone") in ("tiktok_shop", "tiktok_std", "reels"):

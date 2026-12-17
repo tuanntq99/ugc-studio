@@ -7,6 +7,14 @@
     "thiết bị cá nhân",
     "chung"
   ],
+  "platforms": [
+    "tiktok",
+    "shopee",
+    "shorts"
+  ],
+  "framework": "custom",
+  "status": "tested",
+  "shot_mode_hint": "one_shot",
   "pace_hint": "sat",
   "hooks": [
     "Tìm [tên loại thiết bị] gọn nhẹ? Coi đúng ba thông số này của [tên sản phẩm] nha.",

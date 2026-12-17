@@ -1,0 +1,70 @@
+{
+  "id": "ba-ly-do-nhanh",
+  "name": "3 Điểm ăn tiền nhanh -> Tổng kết -> Chốt giỏ hàng",
+  "categories": [
+    "thực phẩm bảo vệ sức khỏe",
+    "đồ gia dụng",
+    "thời trang",
+    "chung"
+  ],
+  "platforms": [
+    "tiktok",
+    "shopee",
+    "shorts"
+  ],
+  "framework": "three_reasons",
+  "status": "tested",
+  "shot_mode_hint": "one_shot",
+  "pace_hint": "sat",
+  "hooks": [
+    "Nghe nhanh 3 điểm đáng chú ý nhất trên hộp [tên sản phẩm] trước khi bỏ giỏ nha.",
+    "Ai bận rộn chỉ cần xem đúng 3 thông số này của [tên sản phẩm] là đủ quyết định."
+  ],
+  "beats": [
+    {
+      "role": "numbered_hook",
+      "type": "talk",
+      "dur_range": [2.2, 3.0],
+      "mood": "hoi",
+      "guide": "Mở bằng '3 điểm đáng chú ý' kèm cầm sản phẩm rõ ràng"
+    },
+    {
+      "role": "point_1",
+      "type": "talk",
+      "dur_range": [2.4, 3.1],
+      "mood": "nhonhe",
+      "guide": "Điểm 1: thiết kế, chất liệu hoặc điểm dễ thấy bằng mắt"
+    },
+    {
+      "role": "point_2",
+      "type": "talk",
+      "dur_range": [2.5, 3.2],
+      "mood": "haohung",
+      "guide": "Điểm 2: công năng hoặc thành phần nổi bật nhất trong facts"
+    },
+    {
+      "role": "point_3",
+      "type": "talk",
+      "dur_range": [2.4, 3.1],
+      "mood": "nhonhe",
+      "guide": "Điểm 3: quy cách đóng gói, độ tiện mang theo hoặc thông số phụ trợ"
+    },
+    {
+      "role": "cta",
+      "type": "talk",
+      "dur_range": [2.0, 2.7],
+      "mood": "chot",
+      "guide": "Chốt lại ai phù hợp nhất và chỉ tay xuống giỏ hàng góc trái"
+    }
+  ],
+  "cta_note": "Đánh số rõ 1–2–3 ở giọng nói và phụ đề, chốt gọn vào giỏ góc trái.",
+  "style_notes": [
+    "Nhịp đều, rõ từng con số 1-2-3 để giữ mắt người xem tới hết mục 3",
+    "Mỗi mục dài 1 câu súc tích dưới 14 âm tiết"
+  ],
+  "avoid": [
+    "Không dùng cụm 'số 1 thị trường', 'rẻ nhất', '100%'",
+    "Không trích số lượt bán không xác thực"
+  ],
+  "source_refs": ["research:tiktok-shopee-shorts-2026"]
+}

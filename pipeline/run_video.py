@@ -378,8 +378,13 @@ def build(a: argparse.Namespace, pr: Progress) -> None:
         hero_img = rel(keyframe(v, char, hero_pose)[0])
         master_wav, total_dur, segments = stitch_one_shot_voice(v, work, pace.pace_of(v))
         pose_desc = keyframe(v, char, hero_pose)[1].replace("{product}", prod["look"])
+        preset_key = (opts.get("action_preset") or "").strip() if isinstance(opts, dict) else ""
+        preset_note = ""
+        if preset_key and preset_key in (cat.get("actions") or {}):
+            noun = next(iter((prod.get("skus") or {}).values()), {}).get("noun", "product")
+            preset_note = " " + fill(cat["actions"][preset_key]["prompt"].replace("{product}", noun), char, loc)
         unified_prompt = (
-            f"{loc['prompt']} A {char['look']} {pose_desc}. {char['talk']['style']} "
+            f"{loc['prompt']} A {char['look']} {pose_desc}. {char['talk']['style']}{preset_note} "
             f"Continuous single uninterrupted handheld shot, smooth natural motion, steady framing, "
             f"product shape, color, and details stay clear and steady, warm expressive facial reactions matching the voice, no cuts."
         ).strip()
@@ -388,6 +393,7 @@ def build(a: argparse.Namespace, pr: Progress) -> None:
         talk_steps = 4 if fast_draft else int(char["talk"]["steps"])
         meta = {
             "hero_pose": hero_pose,
+            "action_preset": preset_key,
             "hero_sha1": _sha1_file(hero_img),
             "voice_sha1": _sha1_file(master_wav),
             "prompt_sha1": _sha1_json(unified_prompt),

@@ -47,8 +47,9 @@ export async function render(ctx, wiz) {
   let pace = "vua";         // nhịp ghép của shots.json (thiếu = vua)
   let paceErr = "";         // lỗi đổi nhịp gần nhất
   let paceBusy = false;     // đang gọi set_pace
-  let renderOpts = { resolution: "1080p", shot_mode: "one_shot", hero_keyframe: "", subtitle_style: "karaoke", safe_zone: "tiktok_shop", bgm: "", bgm_vol: 0.18, sku_pip: false, fast_draft: false, interp: "auto", encoder: "auto" };
+  let renderOpts = { resolution: "1080p", shot_mode: "one_shot", hero_keyframe: "", action_preset: "", subtitle_style: "karaoke", safe_zone: "tiktok_shop", bgm: "", bgm_vol: 0.18, sku_pip: false, fast_draft: false, interp: "auto", encoder: "auto" };
   let heroPoses = [];
+  let actionPresets = [];
   let bgmList = [];
   let encoderLabel = "libx264";
   let optsBusy = false;
@@ -213,8 +214,13 @@ export async function render(ctx, wiz) {
       { v: "multi_cut", l: "Nhiều góc cảnh (cắt ghép theo storyboard)" },
     ], renderOpts.shot_mode || "one_shot", "shot_mode");
     const heroItems = [{ v: "", l: "Tự động (ưu tiên cầm sản phẩm)" }, ...(heroPoses || []).map((k) => ({ v: k, l: k }))];
-    const heroSel = (renderOpts.shot_mode || "one_shot") === "one_shot"
+    const isOneShot = (renderOpts.shot_mode || "one_shot") === "one_shot";
+    const heroSel = isOneShot
       ? sel("ro-hero", "Khung hình 1-shot", heroItems, renderOpts.hero_keyframe || "", "hero_keyframe")
+      : null;
+    const actPresetItems = [{ v: "", l: "Tự nhiên theo lời nói" }, ...(actionPresets || []).map((a) => ({ v: a.id, l: `${a.label || a.id} (${a.id})` }))];
+    const actPresetSel = isOneShot
+      ? sel("ro-action", "Cử chỉ nhấn 1-shot", actPresetItems, renderOpts.action_preset || "", "action_preset")
       : null;
     const subSel = sel("ro-sub", "Phụ đề burn-in", [
       { v: "karaoke", l: "Karaoke nổi từng từ (ASS)" },
@@ -251,7 +257,7 @@ export async function render(ctx, wiz) {
           h("span", { class: `chip ${encoderLabel === "h264_nvenc" ? "ok" : ""}` }, encoderLabel === "h264_nvenc" ? "GPU NVENC" : "CPU x264"),
           h("span", { class: "chip" }, "RIFE GPU / Fast"))),
       h("div", { class: "grid", style: "grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px" },
-        resSel, modeSel, heroSel, subSel, szSel, bgmSel),
+        resSel, modeSel, heroSel, actPresetSel, subSel, szSel, bgmSel),
       h("div", { class: "row wrap", style: "gap:16px;align-items:center" },
         h("label", { class: "row", style: "gap:8px;align-items:center" },
           h("span", { class: "faint" }, `Âm lượng BGM (${volPct}%):`), volRange),
@@ -358,6 +364,7 @@ export async function render(ctx, wiz) {
     if (st.pace) pace = paceOf({ pace: st.pace });
     if (st.render_opts) { renderOpts = st.render_opts; szPreview = st.render_opts.safe_zone || szPreview; }
     if (Array.isArray(st.hero_poses)) heroPoses = st.hero_poses;
+    if (Array.isArray(st.action_presets)) actionPresets = st.action_presets;
     if (st.bgm_list) bgmList = st.bgm_list;
     if (st.encoder) encoderLabel = st.encoder;
     if (st.draft_video_url && !draftUrl) draftUrl = st.draft_video_url;
@@ -480,6 +487,8 @@ export async function render(ctx, wiz) {
 
     const draftBtn = h("button", { type: "button", class: "btn-ghost", disabled: draftBusy, onclick: onFastDraft },
       draftBusy ? "Đang dựng nháp…" : "Xem nháp nhanh (0s GPU)");
+    const saveActBtn = h("button", { type: "button", class: "btn-ghost", id: "save-action-btn", onclick: () => openPromoteActionDialog(st) },
+      "Lưu cảnh vào Kho Action");
 
     const capText = st.caption || "";
     const capEl = h("pre", { class: "mono", style: PRE_STYLE }, capText || "Chưa có caption.txt.");
@@ -509,6 +518,7 @@ export async function render(ctx, wiz) {
             h("button", { type: "button", class: "btn-ghost", onclick: () => api.open_folder(vid) }, "Mở thư mục"),
             exportBtn,
             draftBtn,
+            saveActBtn,
             h("button", { type: "button", class: "btn-ghost", onclick: onRerender }, "Render lại")),
           draftErr ? h("div", { class: "alert", role: "alert" }, draftErr) : null,
           noteEl,
@@ -987,6 +997,42 @@ export async function render(ctx, wiz) {
     }
   }
 
+  function openPromoteActionDialog(st) {
+    const shotIds = (order || []).map((o) => o.id).filter(Boolean);
+    const listIds = shotIds.length ? [...shotIds, "one_shot"] : ["s1", "one_shot"];
+    const ov = ctx.dialog(`<div role="dialog" aria-labelledby="pa-h" class="card col" style="max-width:500px;width:calc(100% - 32px)">
+      <h2 id="pa-h">Lưu cảnh vào Kho Action (tái dùng 0s GPU)</h2>
+      <p class="faint">Cắt đoạn clip từ video đã render lưu vào thư viện để lần sau gắn cho video khác mà không render GPU lại.</p>
+      <div id="pa-err" class="alert" role="alert" hidden></div>
+      <div class="grid" style="grid-template-columns:1fr 1fr;gap:10px">
+        <div><label class="lbl" for="pa-shot">Chọn cảnh</label>
+          <select id="pa-shot">${listIds.map((id) => `<option value="${esc(id)}">${esc(id)}</option>`).join("")}</select></div>
+        <div><label class="lbl" for="pa-key">Mã Action (slug)</label><input id="pa-key" type="text" placeholder="vd: hold_smile_saved"></div>
+      </div>
+      <div><label class="lbl" for="pa-label">Tên tiếng Việt</label><input id="pa-label" type="text" placeholder="vd: Cầm máy sấy cười tự nhiên"></div>
+      <label class="row" style="gap:8px;align-items:center"><input type="checkbox" id="pa-shared"> Lưu làm clip dùng chung mọi sản phẩm</label>
+      <div class="row" style="justify-content:flex-end;gap:8px">
+        <button type="button" class="btn-ghost" id="pa-no">Hủy</button>
+        <button type="button" class="btn" id="pa-ok">Lưu vào Kho</button>
+      </div>
+    </div>`);
+    ov.querySelector("#pa-no").onclick = () => ctx.closeDialog();
+    ov.querySelector("#pa-ok").onclick = async () => {
+      const btn = ov.querySelector("#pa-ok"), err = ov.querySelector("#pa-err");
+      const shotId = ov.querySelector("#pa-shot").value;
+      const key = ov.querySelector("#pa-key").value.trim();
+      const label = ov.querySelector("#pa-label").value.trim();
+      const shared = ov.querySelector("#pa-shared").checked;
+      btn.disabled = true; err.hidden = true;
+      try {
+        const res = await api.promote_shot_to_library(vid, shotId, key, label || null, null, shared, null);
+        if (res && res.error) { err.textContent = res.error.message; err.hidden = false; return; }
+        ctx.closeDialog();
+        ctx.toast(`Đã lưu clip "${res.action?.id || key}" vào Kho Action.`);
+      } finally { btn.disabled = false; }
+    };
+  }
+
   async function onRerender() {
     const yes = await ask(ctx, {
       title: "Video cũ sẽ thành .bak.mp4",
@@ -1021,6 +1067,7 @@ export async function render(ctx, wiz) {
     if (p.pace) pace = paceOf({ pace: p.pace });
     if (p.render_opts) { renderOpts = p.render_opts; szPreview = p.render_opts.safe_zone || szPreview; }
     if (Array.isArray(p.hero_poses)) heroPoses = p.hero_poses;
+    if (Array.isArray(p.action_presets)) actionPresets = p.action_presets;
     if (p.bgm_list) bgmList = p.bgm_list;
     if (p.encoder) encoderLabel = p.encoder;
     if (p.draft_video_url && !draftUrl) draftUrl = p.draft_video_url;
@@ -1044,6 +1091,8 @@ export async function render(ctx, wiz) {
     const runBtn = h("button", { type: "button", class: "btn run-btn", disabled: !p.ok || paceBusy || optsBusy, onclick: onRenderClick }, "Render");
     const draftBtn = h("button", { type: "button", class: "btn-ghost", disabled: draftBusy, onclick: onFastDraft },
       draftBusy ? "Đang dựng nháp…" : "Xem nháp nhanh (0s GPU)");
+    const saveActBtn = h("button", { type: "button", class: "btn-ghost", id: "save-action-btn", onclick: () => openPromoteActionDialog(st) },
+      "Lưu cảnh vào Kho Action");
     const hasPreview = !!(p.inline_video_url || p.draft_video_url || draftUrl);
 
     body.append(h("div", { class: "card col", style: "gap:16px" },

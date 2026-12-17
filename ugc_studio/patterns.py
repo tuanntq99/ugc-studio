@@ -9,6 +9,10 @@ KEY_RE = re.compile(r"^[a-z0-9]+(?:[-_][a-z0-9]+)*$")
 PACE_HINTS = ("vua", "gon", "sat")
 SHOT_TYPES = ("talk", "action", "library")
 MOODS = ("hoi", "haohung", "nhonhe", "chot")
+PLATFORMS = ("tiktok", "shopee", "shorts")
+FRAMEWORKS = ("pas", "skeptic", "stress_test", "us_vs_them", "comment_reply", "three_reasons", "unboxing_deal", "custom")
+STATUSES = ("winner", "tested", "draft")
+SHOT_MODE_HINTS = ("one_shot", "multi_cut")
 MAX_PROMPT_CHARS = 2000
 
 # Chặn các mẫu lời chứng thực giả / cam kết y tế dễ lọt vào từ clip TikTok ngoài đời
@@ -99,13 +103,42 @@ def validate_pattern(data: dict, *, pid: str | None = None) -> dict:
         _check_safe_text(guide, f"beats[{idx}].guide")
         beats.append({"role": role[:40], "type": typ, "dur_range": [lo, hi], "mood": mood, "guide": guide})
 
+    raw_plats = data.get("platforms")
+    if isinstance(raw_plats, list):
+        platforms = [str(p).strip().lower() for p in raw_plats if isinstance(p, str) and str(p).strip().lower() in PLATFORMS]
+    else:
+        platforms = []
+    if not platforms:
+        platforms = ["tiktok"]
+
+    framework = str(data.get("framework") or "custom").strip().lower()
+    if framework not in FRAMEWORKS:
+        framework = "custom"
+
+    status = str(data.get("status") or "tested").strip().lower()
+    if status not in STATUSES:
+        status = "tested"
+
+    shot_mode_hint = str(data.get("shot_mode_hint") or "one_shot").strip().lower()
+    if shot_mode_hint not in SHOT_MODE_HINTS:
+        shot_mode_hint = "one_shot"
+
+    cta_note = str(data.get("cta_note") or "").strip()[:160]
+    if cta_note:
+        _check_safe_text(cta_note, "cta_note")
+
     clean = {
         "id": clean_id,
         "name": name,
         "categories": categories,
+        "platforms": list(dict.fromkeys(platforms)),
+        "framework": framework,
+        "status": status,
+        "shot_mode_hint": shot_mode_hint,
         "pace_hint": pace_hint,
         "hooks": hooks,
         "beats": beats,
+        "cta_note": cta_note,
         "style_notes": style_notes,
         "avoid": avoid,
         "source_refs": source_refs,
@@ -130,6 +163,8 @@ def format_for_prompt(pat: dict) -> str:
     for idx, b in enumerate(pat.get("beats") or [], 1):
         lo, hi = b["dur_range"]
         lines.append(f"  {idx}. [{b['type']} · {lo}-{hi}s · {b['mood']}] ({b['role']}): {b['guide']}")
+    if pat.get("cta_note"):
+        lines.append(f"- CTA gợi ý: {pat['cta_note']}")
     if pat.get("style_notes"):
         lines.append("- Văn phong: " + "; ".join(pat["style_notes"]))
     if pat.get("avoid"):
@@ -140,12 +175,22 @@ def format_for_prompt(pat: dict) -> str:
     return text
 
 
-def list_patterns(category: str | None = None, root=None) -> list[dict]:
+def list_patterns(
+    category: str | None = None,
+    *,
+    platform: str | None = None,
+    status: str | None = None,
+    q: str | None = None,
+    root=None,
+) -> list[dict]:
     root = _root(root)
     pdir = root / "patterns"
     if not pdir.is_dir():
         return []
     cat_q = category.strip().lower() if isinstance(category, str) and category.strip() else ""
+    plat_q = platform.strip().lower() if isinstance(platform, str) and platform.strip() else ""
+    st_q = status.strip().lower() if isinstance(status, str) and status.strip() else ""
+    kw_q = q.strip().lower() if isinstance(q, str) and q.strip() else ""
     out = []
     for f in sorted(pdir.glob("*.json")):
         if ".bak." in f.name or not KEY_RE.match(f.stem):
@@ -155,7 +200,15 @@ def list_patterns(category: str | None = None, root=None) -> list[dict]:
             clean = validate_pattern(raw, pid=f.stem)
         except (OSError, ValueError):
             continue
+        if plat_q and plat_q not in (clean.get("platforms") or []):
+            continue
+        if st_q and clean.get("status") != st_q:
+            continue
         cats_low = [c.lower() for c in clean["categories"]]
+        if kw_q:
+            hay = " ".join([clean["name"], clean["id"], clean.get("framework", ""), *cats_low, *(clean.get("hooks") or [])]).lower()
+            if kw_q not in hay:
+                continue
         match = bool(cat_q and any(cat_q in c or c in cat_q for c in cats_low))
         out.append({**clean, "recommended": match})
     if cat_q:
@@ -215,4 +268,89 @@ def restore_defaults(root=None) -> list[str]:
         shutil.copy2(f, out)
         restored.append(f.stem)
     return restored
+
+
+def _safe_snippet(text: str, fallback: str) -> str:
+    txt = str(text or "").strip()[:140]
+    if not txt:
+        return fallback
+    try:
+        _check_safe_text(txt, "extract")
+        return txt
+    except ValueError:
+        return fallback
+
+
+def extract_pattern_from_video(
+    vid: str,
+    pid: str,
+    name: str,
+    *,
+    platforms: list[str] | None = None,
+    framework: str = "custom",
+    root=None,
+) -> dict:
+    """Rút công thức kịch bản tái sử dụng từ video đã làm (`videos/<vid>/shots.json`)."""
+    root = _root(root)
+    sf = root / "videos" / str(vid) / "shots.json"
+    if not sf.is_file():
+        raise ValueError(f"Không tìm thấy kịch bản của video '{vid}'")
+    try:
+        shots_doc = json.loads(sf.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise ValueError(f"File shots.json của video '{vid}' bị hỏng")
+    raw_shots = shots_doc.get("shots") if isinstance(shots_doc, dict) else None
+    if not isinstance(raw_shots, list) or len(raw_shots) < 3:
+        raise ValueError("Video cần có ít nhất 3 cảnh để rút thành công thức")
+
+    # Đọc ngành hàng sản phẩm nếu có trên đĩa
+    cats = ["chung"]
+    prod_id = shots_doc.get("product")
+    if isinstance(prod_id, str) and prod_id:
+        pf = root / "products" / prod_id / "product.json"
+        if pf.is_file():
+            try:
+                cat = str(json.loads(pf.read_text(encoding="utf-8")).get("category") or "").strip()
+                if cat:
+                    cats = [cat, "chung"]
+            except (OSError, ValueError):
+                pass
+
+    sliced = raw_shots[:10]
+    beats = []
+    for idx, s in enumerate(sliced):
+        typ = s.get("type") if s.get("type") in SHOT_TYPES else "action"
+        dur = float(s.get("dur") or 2.8)
+        lo = max(1.0, round(dur - 0.4, 1))
+        hi = min(6.0, max(lo, round(dur + 0.4, 1)))
+        mood = s.get("mood") if s.get("mood") in MOODS else ("hoi" if idx == 0 else "chot" if idx == len(sliced) - 1 else "nhonhe")
+        role = "hook" if idx == 0 else ("cta" if idx == len(sliced) - 1 else f"beat_{idx + 1}")
+        raw_txt = s.get("note") or s.get("line") or s.get("vo") or s.get("action") or f"Cảnh {idx + 1}"
+        guide = _safe_snippet(raw_txt, f"Triển khai nhịp {role} bám sát facts của sản phẩm")
+        beats.append({"role": role, "type": typ, "dur_range": [lo, hi], "mood": mood, "guide": guide})
+
+    first_line = sliced[0].get("line") or sliced[0].get("vo") or ""
+    hook_txt = _safe_snippet(first_line, "Mở đầu bằng câu hỏi hoặc điểm nổi bật từ facts của [tên sản phẩm].")
+    opts = shots_doc.get("render_opts") if isinstance(shots_doc.get("render_opts"), dict) else {}
+    shot_mode = opts.get("shot_mode") if opts.get("shot_mode") in SHOT_MODE_HINTS else "one_shot"
+    last_cta = _safe_snippet(sliced[-1].get("line") or sliced[-1].get("vo") or "", "Mời bấm giỏ hàng góc trái xem chi tiết")
+
+    data = {
+        "id": pid,
+        "name": name,
+        "categories": cats,
+        "platforms": platforms or ["tiktok"],
+        "framework": framework if framework in FRAMEWORKS else "custom",
+        "status": "tested",
+        "shot_mode_hint": shot_mode,
+        "pace_hint": shots_doc.get("pace") if shots_doc.get("pace") in PACE_HINTS else "sat",
+        "hooks": [hook_txt],
+        "beats": beats,
+        "cta_note": last_cta,
+        "style_notes": [f"Rút nhịp từ video mẫu {vid}"],
+        "avoid": ["Không sao chép cứng tên thương hiệu cũ hoặc lời chứng thực cá nhân"],
+        "source_refs": [f"video:{vid}"],
+    }
+    return save_pattern(pid, data, overwrite=True, root=root)
+
 

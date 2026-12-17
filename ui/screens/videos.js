@@ -105,6 +105,7 @@ export async function render(ctx, el) {
         <span class="row wrap" style="gap:6px">${chips}</span>
         <span class="row wrap" style="gap:6px">
           <button type="button" class="btn-ghost btn-sm" data-clone="${esc(v.id)}">Biến thể Hook</button>
+          <button type="button" class="btn-ghost btn-sm" data-extract="${esc(v.id)}">Lưu công thức</button>
           <button type="button" class="btn-ghost btn-sm" data-sb="${esc(v.id)}">Kịch bản</button>
           <button type="button" class="btn-ghost btn-sm" data-dir="${esc(v.id)}" title="Mở thư mục video">Thư mục</button>
         </span></div>`;
@@ -164,9 +165,39 @@ export async function render(ctx, el) {
     };
   }
 
+  async function openExtractModal(vid) {
+    const ov = ctx.dialog(`<div role="dialog" aria-labelledby="vex-h" class="card col" style="max-width:480px;width:calc(100% - 32px)">
+      <h2 id="vex-h">Lưu công thức từ ${esc(vid)}</h2>
+      <p class="faint">Rút cấu trúc nhịp beat để tái sử dụng cho các sản phẩm khác trong Kho Kịch Bản.</p>
+      <div id="vex-err" class="alert" role="alert" hidden></div>
+      <div><label class="lbl" for="vex-pid">Mã công thức (slug)</label><input id="vex-pid" type="text" placeholder="vd: cong-thuc-${esc(vid).slice(0, 24)}"></div>
+      <div><label class="lbl" for="vex-name">Tên công thức</label><input id="vex-name" type="text" placeholder="vd: Review 1-Shot chuẩn (${esc(vid)})"></div>
+      <div class="row" style="justify-content:flex-end;gap:8px">
+        <button type="button" class="btn-ghost" id="vex-no">Hủy</button>
+        <button type="button" class="btn" id="vex-ok">Lưu vào Kho</button>
+      </div>
+    </div>`);
+    ov.querySelector("#vex-no").onclick = () => ctx.closeDialog();
+    ov.querySelector("#vex-ok").onclick = async () => {
+      const btn = ov.querySelector("#vex-ok"), err = ov.querySelector("#vex-err");
+      btn.disabled = true; err.hidden = true;
+      try {
+        const res = await ctx.api.extract_pattern_from_video(
+          vid, ov.querySelector("#vex-pid").value.trim(),
+          ov.querySelector("#vex-name").value.trim() || `Công thức từ ${vid}`, ["tiktok", "shopee"], "custom"
+        );
+        if (res && res.error) { err.textContent = res.error.message; err.hidden = false; return; }
+        ctx.closeDialog();
+        ctx.toast(`Đã lưu công thức "${res.pattern.name}".`);
+      } finally { btn.disabled = false; }
+    };
+  }
+
   list.addEventListener("click", async (e) => {
     const cloneBtn = e.target.closest("[data-clone]");
     if (cloneBtn) { e.stopPropagation(); await openCloneModal(cloneBtn.dataset.clone); return; }
+    const extBtn = e.target.closest("[data-extract]");
+    if (extBtn) { e.stopPropagation(); await openExtractModal(extBtn.dataset.extract); return; }
     const sbBtn = e.target.closest("[data-sb]");
     if (sbBtn) { e.stopPropagation(); await openVideo(sbBtn.dataset.sb, "#new/3b"); return; }
     const dirBtn = e.target.closest("[data-dir]");

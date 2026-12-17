@@ -1,0 +1,62 @@
+{
+  "id": "phan-bien-nghi-ngo",
+  "name": "Phản biện nghi ngờ -> Soi nhãn thực -> Chốt giỏ hàng",
+  "categories": [
+    "thực phẩm bảo vệ sức khỏe",
+    "mỹ phẩm",
+    "chăm sóc da",
+    "chung"
+  ],
+  "platforms": [
+    "tiktok",
+    "shorts"
+  ],
+  "framework": "skeptic",
+  "status": "winner",
+  "shot_mode_hint": "one_shot",
+  "pace_hint": "gon",
+  "hooks": [
+    "Đừng mua [tên sản phẩm] nếu bạn nghĩ dùng 1 ngày là khác hẳn liền nha.",
+    "Nghe rần rần tưởng quảng cáo lố, cùng soi kỹ bảng thông số trên hộp này trước đã."
+  ],
+  "beats": [
+    {
+      "role": "skeptic_hook",
+      "type": "talk",
+      "dur_range": [2.4, 3.2],
+      "mood": "hoi",
+      "guide": "Nói thẳng điều khách hay nghi ngờ để gỡ rào cản phòng vệ ngay 3 giây đầu"
+    },
+    {
+      "role": "label_inspect",
+      "type": "talk",
+      "dur_range": [2.5, 3.2],
+      "mood": "nhonhe",
+      "guide": "Đọc đúng thành phần, quy cách đóng gói hoặc thông số in trên hộp từ facts"
+    },
+    {
+      "role": "honest_tradeoff",
+      "type": "talk",
+      "dur_range": [2.4, 3.1],
+      "mood": "nhonhe",
+      "guide": "Nêu rõ sản phẩm chỉ đóng vai trò hỗ trợ đều đặn hoặc lưu ý bảo quản, tạo độ tin"
+    },
+    {
+      "role": "cta",
+      "type": "talk",
+      "dur_range": [2.2, 2.8],
+      "mood": "chot",
+      "guide": "Khuyên ai đúng nhu cầu hãy bấm giỏ hàng góc trái kiểm tra hàng chính hãng"
+    }
+  ],
+  "cta_note": "Chỉ góc dưới trái kiểm thông tin gian hàng chính hãng và đánh giá thực tế.",
+  "style_notes": [
+    "Giọng tâm sự chân thật, nhịp 1-shot ổn định không giật cục",
+    "Luôn dùng từ 'hỗ trợ / bổ sung' theo đúng facts"
+  ],
+  "avoid": [
+    "Không kể trải nghiệm cá nhân hay khẳng định tuyệt đối 100%",
+    "Không hứa thời gian hiệu quả cố định"
+  ],
+  "source_refs": ["research:tiktok-shopee-shorts-2026"]
+}
