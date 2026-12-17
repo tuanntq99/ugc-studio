@@ -20,6 +20,21 @@ jobs:
       - name: Cài thư viện Python
         run: python -m pip install --upgrade pip -r requirements.txt pyinstaller
 
+      - name: Kiểm tra nhanh trước đóng gói
+        shell: pwsh
+        run: |
+          python -m compileall -q ugc_studio pipeline
+          @'
+          import json
+          from pathlib import Path
+          from ugc_studio import patterns
+          for p in sorted(Path("ugc_studio/defaults/patterns").glob("*.json")):
+              clean = patterns.validate_pattern(json.loads(p.read_text(encoding="utf-8")), pid=p.stem)
+              assert len(patterns.format_for_prompt(clean)) <= patterns.MAX_PROMPT_CHARS
+          assert Path("ugc_studio/policies/tiktok-shop-noi-dung-gio-hang.md").is_file()
+          print("PREBUILD_SMOKE_OK")
+          '@ | python -
+
       - name: Ghi số phiên bản từ tag
         shell: pwsh
         run: |

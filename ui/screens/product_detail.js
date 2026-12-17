@@ -247,6 +247,62 @@ export async function render(ctx, el, pid) {
       card.append(row);
     }
     host.append(card);
+    drawBroll(host);
+  }
+
+  function drawBroll(host) {
+    const list = (res && res.broll_list) || [];
+    const card = h("div", { class: "card col", style: "gap:12px" });
+    const addBtn = h("button", { type: "button", class: "btn-ghost", id: "pd-add-broll" }, "+ Thêm clip B-roll (.mp4)");
+    addBtn.addEventListener("click", async () => {
+      const picked = await ctx.api.pick_video_file();
+      if (!picked || picked.error) { if (picked && picked.error) ctx.toast(picked.error.message); return; }
+      if (!picked.token) return;
+      addBtn.disabled = true;
+      try {
+        const added = await ctx.api.add_product_broll(pid, picked.token, null, picked.name || "");
+        if (!added || added.error) { ctx.toast((added && added.error && added.error.message) || "Không thêm được clip."); return; }
+        res.broll_list = [...((res && res.broll_list) || []), added.item];
+        ctx.toast(`Đã thêm clip B-roll: ${added.item.slug}`);
+        drawSkus();
+      } finally { addBtn.disabled = false; }
+    });
+
+    card.append(
+      h("div", { class: "row wrap", style: "justify-content:space-between;align-items:center" },
+        h("h2", {}, `Clip B-roll cận sản phẩm (${list.length})`), addBtn),
+      h("p", { class: "faint" }, "Không cần quay người thật — dùng clip sản phẩm quay sẵn/hãng (tự tắt âm gốc). Nếu chưa có clip, Bước ③b/⑤ tự dùng ảnh SKU 1080p chuyển động.")
+    );
+    if (!list.length) {
+      card.append(h("p", { class: "muted" }, "Chưa có clip B-roll. Bạn vẫn tạo được B-roll sắc nét từ ảnh SKU ở trên."));
+    }
+    for (const item of list) {
+      const del = h("button", {
+        type: "button", class: "btn-ghost btn-sm",
+        onclick: async () => {
+          const r = await ctx.api.delete_product_broll(pid, item.slug);
+          if (r && r.error) { ctx.toast(r.error.message); return; }
+          res.broll_list = list.filter((x) => x.slug !== item.slug);
+          ctx.toast(`Đã xóa B-roll ${item.slug}`);
+          drawSkus();
+        },
+      }, "Xóa");
+      const metaChips = h("div", { class: "row wrap", style: "gap:6px" },
+        h("span", { class: "chip ok" }, `${item.dur || 0}s`),
+        item.w && item.h ? h("span", { class: "chip" }, `${item.w}×${item.h}`) : null);
+      const vidBox = item.url
+        ? h("div", { class: "player-frame", style: "width:96px" },
+          h("video", { src: item.url, controls: true, muted: true, playsinline: true, preload: "metadata" }))
+        : h("div", { class: "slot tall", style: "width:96px" }, "B-roll");
+      card.append(h("article", { class: "card flat row wrap", style: "gap:12px;align-items:center" },
+        vidBox,
+        h("div", { class: "col grow", style: "gap:6px" },
+          h("b", {}, item.label || item.slug),
+          h("span", { class: "mono faint" }, item.slug),
+          metaChips),
+        del));
+    }
+    host.append(card);
   }
 
   function drawInfo() {

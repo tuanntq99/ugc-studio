@@ -28,8 +28,76 @@ _INT_KEYS = ("v", "pid", "step", "total")
 _STR_KEYS = ("started", "updated", "shot", "type", "message", "error")
 VOICE_MIN = 5.5          # phút tạo giọng (cả bộ)
 ASSEMBLE_MIN = 0.5       # phút dựng video
-SHOT_MIN = {"talk": 2.6, "action": 1.7, "library": 1.7, "insert": 0.0}
-_ORDER = {"talk": 0, "action": 1, "library": 1, "insert": 2}   # giống run_video.py dòng 188
+SHOT_MIN = {"talk": 2.6, "action": 1.7, "library": 1.7, "insert": 0.0, "broll": 0.0}
+_ORDER = {"talk": 0, "action": 1, "library": 1, "insert": 2, "broll": 2}   # giống run_video.py
+
+DEFAULT_RENDER_OPTS = {
+    "resolution": "1080p",
+    "shot_mode": "one_shot",
+    "hero_keyframe": "",
+    "action_preset": "",
+    "subtitle_style": "karaoke",
+    "safe_zone": "tiktok_shop",
+    "bgm": "",
+    "bgm_vol": 0.18,
+    "sku_pip": False,
+    "fast_draft": False,
+    "interp": "auto",
+    "encoder": "auto",
+}
+
+
+def normalize_render_opts(raw: dict | None) -> dict:
+    d = dict(DEFAULT_RENDER_OPTS)
+    if not isinstance(raw, dict):
+        return d
+    if raw.get("resolution") in ("720p", "1080p"):
+        d["resolution"] = raw["resolution"]
+    if raw.get("shot_mode") in ("one_shot", "multi_cut"):
+        d["shot_mode"] = raw["shot_mode"]
+    if isinstance(raw.get("hero_keyframe"), str):
+        hk = raw["hero_keyframe"].strip()
+        if "/" not in hk and "\\" not in hk and ".." not in hk and re.fullmatch(r"[A-Za-z0-9_-]{0,60}", hk):
+            d["hero_keyframe"] = hk
+    if isinstance(raw.get("action_preset"), str):
+        ap = raw["action_preset"].strip()
+        if "/" not in ap and "\\" not in ap and ".." not in ap and re.fullmatch(r"[a-z0-9_-]{0,60}", ap):
+            d["action_preset"] = ap
+    if raw.get("subtitle_style") in ("karaoke", "static", "off"):
+        d["subtitle_style"] = raw["subtitle_style"]
+    if raw.get("safe_zone") in ("tiktok_shop", "tiktok_std", "reels"):
+        d["safe_zone"] = raw["safe_zone"]
+    if isinstance(raw.get("bgm"), str):
+        clean_b = raw["bgm"].strip()
+        if "/" not in clean_b and "\\" not in clean_b and ".." not in clean_b:
+            d["bgm"] = clean_b
+    try:
+        bv = float(raw.get("bgm_vol", d["bgm_vol"]))
+        if math.isfinite(bv):
+            d["bgm_vol"] = max(0.0, min(0.5, round(bv, 2)))
+    except (TypeError, ValueError):
+        pass
+    d["sku_pip"] = bool(raw.get("sku_pip", d["sku_pip"]))
+    d["fast_draft"] = bool(raw.get("fast_draft", d["fast_draft"]))
+    if raw.get("interp") in ("auto", "rife", "ffmpeg_fast", "minterpolate"):
+        d["interp"] = raw["interp"]
+    if raw.get("encoder") in ("auto", "nvenc", "libx264"):
+        d["encoder"] = raw["encoder"]
+    return d
+
+
+def render_opts_of(shots: dict | None) -> dict:
+    raw = shots.get("render_opts") if isinstance(shots, dict) else None
+    return normalize_render_opts(raw) if isinstance(raw, dict) else dict(DEFAULT_RENDER_OPTS)
+
+
+def render_opts_changed(shots: dict, used: dict | None) -> bool:
+    """Cài đặt hậu kỳ khác lần ráp trước -> chỉ ráp lại, KHÔNG render lại cảnh GPU."""
+    if not isinstance(used, dict):
+        return False
+    cur = normalize_render_opts(shots.get("render_opts")) if isinstance(shots.get("render_opts"), dict) else None
+    old = normalize_render_opts(used.get("render_opts")) if isinstance(used.get("render_opts"), dict) else None
+    return cur != old
 
 
 def read_progress(path) -> dict | None:
@@ -135,7 +203,7 @@ def changed_shots(shots: dict, used: dict | None, keyframes: dict | None = None)
 
 def _kf_pose(shot) -> str | None:
     pose = shot.get("keyframe") if isinstance(shot, dict) else None
-    return pose if isinstance(pose, str) and pose and shot.get("type") != "insert" else None
+    return pose if isinstance(pose, str) and pose and shot.get("type") not in ("insert", "broll") else None
 
 
 _HASH_CACHE: dict[str, tuple[int, int, str]] = {}
@@ -202,15 +270,17 @@ def backup_video(mp4: Path) -> Path | None:
 
 
 def clear_shot_outputs(vid: str, sids: list[str]) -> list[str]:
-    """Xóa đầu ra của đúng các cảnh sids (clip, wav, file tạm còn sót); trả đường dẫn tương đối posix."""
+    """Xóa đầu ra của đúng các cảnh sids (clip, wav, file tạm còn sót) và cache 1-shot nếu có cảnh bị xóa."""
     vdir = video_dir(vid)
     shots_dir, voice_dir = vdir / "work" / "shots", vdir / "work" / "voice"
     gone = []
-    for sid in sids:
-        if not isinstance(sid, str) or not _SID.fullmatch(sid):
-            continue
+    valid_sids = [sid for sid in sids if isinstance(sid, str) and _SID.fullmatch(sid)]
+    extra_cands = ([shots_dir / "one_shot.mp4", shots_dir / "one_shot.meta.json", vdir / "work" / "one_shot_voice.wav"]
+                   if valid_sids else [])
+    for sid in valid_sids:
         cands = [shots_dir / f"{sid}.mp4", shots_dir / f"{sid}.wav", shots_dir / f"{sid}_vo.wav",
-                 voice_dir / f"{sid}.wav"]
+                 shots_dir / f"{sid}_os.wav", voice_dir / f"{sid}.wav"] + extra_cands
+        extra_cands = []
         if shots_dir.is_dir():
             for p in shots_dir.iterdir():
                 rest = p.name[len(sid):]
@@ -819,3 +889,165 @@ def keyframe_pick(vid: str, pose: str, seed: int, *, overwrite: bool = False, da
             log.warning("không khôi phục được %s", dest, exc_info=True)
         raise
     return {"path": _rel(dest, root), "backup": _rel(bak, root) if bak else None}
+
+
+def build_fast_draft(vid: str, *, data_root=None) -> Path:
+    """Tạo nhanh video nháp (720p, 0 giây GPU ComfyUI) để duyệt nhịp, giọng, phụ đề & Safe-Zone trong app."""
+    root = Path(data_root) if data_root is not None else paths.DATA_ROOT
+    vdir = root / "videos" / vid
+    shots_d = json.loads((vdir / "shots.json").read_text(encoding="utf-8"))
+    char_d = json.loads((root / "chars" / shots_d["char"] / "char.json").read_text(encoding="utf-8"))
+    prod_d = json.loads((root / "products" / shots_d["product"] / "product.json").read_text(encoding="utf-8"))
+
+    if str(paths.SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(paths.SCRIPTS))
+    import assemble
+    import bgm
+    import broll_render
+    import pace
+    import word_align
+    from assets import keyframe_path
+    from video_enc import video_codec_args
+
+    work = vdir / "work"
+    draft_work = work / "draft"
+    draft_shots = draft_work / "shots"
+    draft_shots.mkdir(parents=True, exist_ok=True)
+    opts = {**render_opts_of(shots_d), "resolution": "720p"}
+    W, H = 720, 1280
+    pk = pace.pace_of(shots_d)
+    win_hidden = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+    # Silent roomtone fallback nếu file roomtone gốc không có trong test
+    rt_rel = (char_d.get("voice") or {}).get("roomtone") or ""
+    roomtone = root / rt_rel if rt_rel else draft_work / "silent_room.wav"
+    if not roomtone.is_file():
+        roomtone = draft_work / "silent_room.wav"
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-t", "2", str(roomtone)],
+            check=True, creationflags=win_hidden,
+        )
+
+    skus = prod_d.get("skus") or {}
+    first_sku_rel = (next(iter(skus.values()), {}) or {}).get("ref")
+    first_sku = root / first_sku_rel if first_sku_rel else None
+
+    one_shot_hero = None
+    if opts.get("shot_mode") == "one_shot":
+        cands = ([opts["hero_keyframe"]] if opts.get("hero_keyframe") else []) + [
+            s.get("keyframe") for s in shots_d.get("shots", []) if s.get("keyframe") and "closeup" not in str(s.get("keyframe"))
+        ] + [s.get("keyframe") for s in shots_d.get("shots", []) if s.get("keyframe")] + ["vanity_hold_bottle"]
+        for kf_name in cands:
+            try:
+                cand = root / keyframe_path(shots_d["char"], shots_d["location"], shots_d["product"], kf_name)
+                if cand.is_file():
+                    one_shot_hero = cand
+                    break
+            except KeyError:
+                pass
+
+    tl_shots = []
+    t = 0.0
+    for s in shots_d.get("shots", []):
+        sid = s["id"]
+        typ = s.get("type", "talk")
+        dur = max(0.8, float(s.get("dur") or 3.0))
+        existing_clip = work / "shots" / f"{sid}.mp4"
+        draft_clip = draft_shots / f"{sid}.mp4"
+
+        if opts.get("shot_mode") == "one_shot" and one_shot_hero is not None:
+            vf = (f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,"
+                  f"crop={W}:{H},fps=24,setsar=1,format=yuv420p")
+            subprocess.run(
+                ["ffmpeg", "-v", "error", "-y", "-loop", "1", "-i", str(one_shot_hero), "-t", f"{dur:.3f}",
+                 "-vf", vf, *video_codec_args(opts["encoder"], crf=22), str(draft_clip)],
+                check=True, creationflags=win_hidden,
+            )
+            clip_use = draft_clip
+        elif existing_clip.is_file():
+            clip_use = existing_clip
+        elif typ == "broll":
+            br_key = s.get("broll")
+            br_rel = ((prod_d.get("broll") or {}).get(br_key) or {}).get("video") if br_key else None
+            if br_rel and (root / br_rel).is_file():
+                broll_render.render_broll_clip(str(root / br_rel), dur, [W, H], str(draft_clip), encoder=opts["encoder"])
+                clip_use = draft_clip
+            else:
+                sku_k = s.get("sku") or next(iter(skus), None)
+                sref = (skus.get(sku_k) or {}).get("ref") if sku_k else None
+                if sref and (root / sref).is_file():
+                    broll_render.render_sku_showcase(str(root / sref), dur, [W, H], str(draft_clip),
+                                                     move=s.get("move", "zoom_in"), encoder=opts["encoder"])
+                    clip_use = draft_clip
+                else:
+                    subprocess.run(
+                        ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c=#2B1B2E:s={W}x{H}:r=24:d={dur:.3f}",
+                         *video_codec_args(opts["encoder"], crf=22), str(draft_clip)],
+                        check=True, creationflags=win_hidden,
+                    )
+                    clip_use = draft_clip
+        else:
+            kf_name = s.get("keyframe")
+            img_p = None
+            if kf_name:
+                try:
+                    cand = root / keyframe_path(shots_d["char"], shots_d["location"], shots_d["product"], kf_name)
+                    if cand.is_file():
+                        img_p = cand
+                except KeyError:
+                    pass
+            if img_p is None and first_sku and first_sku.is_file():
+                img_p = first_sku
+            if img_p is not None:
+                vf = (f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,"
+                      f"crop={W}:{H},fps=24,setsar=1,format=yuv420p")
+                subprocess.run(
+                    ["ffmpeg", "-v", "error", "-y", "-loop", "1", "-i", str(img_p), "-t", f"{dur:.3f}",
+                     "-vf", vf, *video_codec_args(opts["encoder"], crf=22), str(draft_clip)],
+                    check=True, creationflags=win_hidden,
+                )
+            else:
+                subprocess.run(
+                    ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c=#2B1B2E:s={W}x{H}:r=24:d={dur:.3f}",
+                     *video_codec_args(opts["encoder"], crf=22), str(draft_clip)],
+                    check=True, creationflags=win_hidden,
+                )
+            clip_use = draft_clip
+
+        voice_cand = next((p for p in (work / "shots" / f"{sid}.wav", work / "shots" / f"{sid}_vo.wav", work / "voice" / f"{sid}.wav")
+                           if p.is_file()), None)
+        caption = s.get("line") or s.get("vo")
+        entry = {
+            "id": sid, "type": typ, "video": str(clip_use),
+            "start": round(t, 3), "dur": round(dur, 3),
+            "voice": str(voice_cand) if voice_cand else None, "voice_at": 0.0,
+            "vin": 0.0, "ain": 0.0, "caption": caption,
+        }
+        if caption and opts.get("subtitle_style", "karaoke") == "karaoke":
+            if voice_cand:
+                entry["words"] = word_align.align_timeline_words(
+                    [{"id": sid, "wav": str(voice_cand), "text": caption, "clip_start": entry["start"], "clip_dur": entry["dur"]}],
+                    whisper_py=voice_paths()[1], cache_dir=str(work),
+                ).get(sid, [])
+            else:
+                entry["words"] = word_align.proportional_words(caption, entry["start"], entry["start"] + entry["dur"])
+        tl_shots.append(entry)
+        t += dur
+
+    tl_extra = {"render_opts": opts}
+    if opts.get("bgm"):
+        bp = bgm.resolve_bgm(opts["bgm"], root)
+        if bp:
+            tl_extra["bgm_path"] = str(bp)
+    if opts.get("sku_pip") and first_sku and first_sku.is_file():
+        pip_out = str(draft_work / "overlay" / "sku_pip.png")
+        broll_render.build_pip_card(str(first_sku), pip_out, canvas_w=W)
+        tl_extra["sku_pip_png"] = pip_out
+
+    (draft_work / "timeline.json").write_text(
+        json.dumps({"size": [W, H], "overlays": [], "shots": tl_shots, **tl_extra}, ensure_ascii=False, indent=1),
+        encoding="utf-8",
+    )
+    out = work / "draft_preview.mp4"
+    assemble.assemble(str(draft_work), str(roomtone), str(out))
+    return out

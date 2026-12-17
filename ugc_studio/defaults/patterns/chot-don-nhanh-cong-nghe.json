@@ -1,62 +1,89 @@
 {
   "id": "chot-don-nhanh-cong-nghe",
-  "name": "Hook thông số -> Demo cầm tay -> Chốt nhanh (Đồ gia dụng / Công nghệ)",
+  "name": "Cảnh vấn đề nhanh -> 3 Thông số kỹ thuật -> Chốt giỏ",
   "categories": [
     "công nghệ",
     "đồ gia dụng",
     "thiết bị cá nhân",
     "chung"
   ],
+  "platforms": [
+    "tiktok",
+    "shopee",
+    "shorts"
+  ],
+  "framework": "custom",
+  "status": "winner",
+  "shot_mode_hint": "one_shot",
   "pace_hint": "sat",
   "hooks": [
-    "Tìm [tên loại thiết bị] gọn nhẹ? Coi đúng ba thông số này của [tên sản phẩm] nha.",
-    "Khác gì so với mẫu thường? Kiểm thẳng thông số [facts] này nè."
+    "Sao xử lý hoài vẫn tốn công vậy trời? Dừng lại, xem [tên sản phẩm] giải quyết gọn nè!",
+    "Đừng lo lắng, [tên sản phẩm] có [thông số nổi bật] xử gọn mọi việc hằng ngày luôn nha."
   ],
   "beats": [
     {
-      "role": "hook_spec",
+      "role": "fast_pain_hook",
       "type": "talk",
-      "dur_range": [2.2, 3.0],
+      "dur_range": [
+        2.0,
+        2.8
+      ],
       "mood": "hoi",
-      "guide": "Mở bằng con số hoặc tính năng nổi bật nhất từ facts"
+      "guide": "Mở nhanh cảnh rắc rối quen thuộc như CellphoneS x5psjuIhgOw / sKNP0URoFrM"
     },
     {
-      "role": "handheld_demo",
+      "role": "hero_handheld",
       "type": "action",
-      "dur_range": [2.2, 2.8],
+      "dur_range": [
+        2.0,
+        2.7
+      ],
       "mood": "haohung",
-      "guide": "Cầm thao tác tự nhiên trên tay, không đặt bàn nếu sản phẩm không tự đứng được"
+      "guide": "Đưa thiết bị thẳng về ống kính và bật thao tác thử gọn gàng"
     },
     {
-      "role": "core_spec",
+      "role": "core_spec_1",
       "type": "talk",
-      "dur_range": [2.5, 3.2],
+      "dur_range": [
+        2.4,
+        3.1
+      ],
       "mood": "nhonhe",
-      "guide": "Đọc thông số kỹ thuật quan trọng bằng chữ đọc tiếng Việt tự nhiên"
+      "guide": "Đọc thông số mạnh nhất (công suất, lực hút, dung lượng) bằng chữ đọc tiếng Việt"
     },
     {
-      "role": "convenience",
+      "role": "core_spec_2",
       "type": "talk",
-      "dur_range": [2.4, 3.1],
+      "dur_range": [
+        2.2,
+        3.0
+      ],
       "mood": "haohung",
-      "guide": "Nêu điểm tiện dụng khi mang đi làm, đi du lịch hoặc dùng hằng ngày"
+      "guide": "Nêu điểm tiện dụng khi mang theo (nhỏ gọn, gập gọn, bảo hành chính hãng)"
     },
     {
       "role": "cta",
       "type": "talk",
-      "dur_range": [2.0, 2.7],
+      "dur_range": [
+        1.9,
+        2.6
+      ],
       "mood": "chot",
-      "guide": "Nhắc kiểm thông tin phiên bản/màu sắc trong giỏ hàng góc trái"
+      "guide": "Nhắc kiểm đúng phân loại, công suất và bảo hành trong giỏ góc trái"
     }
   ],
+  "cta_note": "Nhịp cắt sát 2,2-2,8 giây/cảnh học từ sKNP0URoFrM (891k view, ASL 2,72s).",
   "style_notes": [
-    "Chuyển thông số/đơn vị sang cách đọc tiếng Việt tự nhiên",
-    "Nhịp dứt khoát, không kéo dài câu giải thích"
+    "Học từ CellphoneS x5psjuIhgOw (19s) & sKNP0URoFrM (22s): câu chữ sắc, bám sát 3 thông số",
+    "Chuyển đơn vị kỹ thuật (W, Pa, mAh) sang chữ đọc tự nhiên cho giọng đọc AI"
   ],
   "avoid": [
-    "Không tự bịa trải nghiệm sau nhiều ngày sử dụng",
+    "Không tự bịa thời gian dùng thực tế cá nhân",
     "Không đặt thiết bị nằm lên bàn nếu can_stand=false"
   ],
-  "source_refs": []
+  "source_refs": [
+    "yt-x5psjuihgow",
+    "yt-sknp0urofrm",
+    "yt-tgwbdxj1acg"
+  ]
 }
-

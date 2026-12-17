@@ -3,8 +3,10 @@
 Đường dẫn trả cho UI: tương đối so với DATA_ROOT (posix), hoặc tương đối so với APP_TMP với ảnh tạm
 (khóa "tmp"). Không bao giờ trả đường dẫn tuyệt đối của máy.
 """
+import atexit
 import base64
 import binascii
+import copy
 import dataclasses
 import functools
 import hashlib
@@ -25,10 +27,14 @@ from PIL import Image
 
 from . import doctor as doctor_mod
 from . import comfy, hw, intake, keystore, paths, policy, render, schemas, script, sku_images, store, voices
+from . import actions as actions_mod
+from . import broll as broll_mod
 from . import chars as chars_mod
+from . import hooks as hooks_mod
 from . import models as models_mod
 from . import patterns as patterns_mod
-from . import install_cfg, pattern_ingest, setup_detect, setup_runner, updater
+from . import install_cfg, pattern_ingest, setup_detect, setup_runner, storage, updater
+from .media_server import MediaServer
 from .claude_bridge import MESSAGES, BridgeError, BridgeResult, redact, run_json
 from .validate import check_shots
 from .jobs import JobError, JobRunner
@@ -161,6 +167,7 @@ class Api:
         self._setup_probe: dict = {}    # kết quả dò gần nhất (setup_probe) cho setup_start
         self.draft: dict = {}          # trạng thái phiên; job lỗi không xóa
         self._picked: dict[str, Path] = {}
+        self._picked_dirs: dict[str, Path] = {}
         self._paste_dir: Path | None = None
         self._job_dirs: list[Path] = []
         self._session_jobs: list[str] = []
@@ -173,7 +180,27 @@ class Api:
         self._voice_jobs: list[str] = []        # việc giọng (thêm mẫu, đọc thử) để render biết mà chờ
         self._voice_lock = threading.Lock()
         self._voice_writing = False             # đang Khóa (voice_ref.py --apply ghi char.json)
+        self._media_srv = MediaServer(lambda: paths.DATA_ROOT)
+        atexit.register(self._media_srv.stop)
         purge_tmp()
+
+    def _bgm_list(self) -> list[dict]:
+        if str(paths.SCRIPTS) not in sys.path:
+            sys.path.insert(0, str(paths.SCRIPTS))
+        import bgm
+        return bgm.list_bgm(paths.DATA_ROOT)
+
+    def _encoder_label(self) -> str:
+        if str(paths.SCRIPTS) not in sys.path:
+            sys.path.insert(0, str(paths.SCRIPTS))
+        import video_enc
+        return video_enc.encoder_label("auto")
+
+    @_safe
+    def media_url(self, rel):
+        """URL HTTP 127.0.0.1 phát trực tiếp media nằm trong DATA_ROOT (hỗ trợ Range 206 cho WebView2)."""
+        p = self._data_file(rel)
+        return {"url": self._media_srv.url_for(p)}
 
     # ---- helpers ----
     def _timeout(self) -> int:
@@ -303,7 +330,10 @@ class Api:
                 "compose_exists": bool(comp_rel and (paths.DATA_ROOT / comp_rel).is_file()),
                 "bg_cleaned": bool(info.get("bg_cleaned", False)),
             }
-        return {"id": pid, "product": d, "sku_meta": sku_meta}
+        br = []
+        for item in broll_mod.list_broll(d, paths.DATA_ROOT):
+            br.append({**item, "url": self._media_srv.url_for(item["video"]) if item.get("exists") else None})
+        return {"id": pid, "product": d, "sku_meta": sku_meta, "broll_list": br}
 
     @_safe
     def update_product(self, pid, patch):
@@ -394,8 +424,9 @@ class Api:
                 d = json.loads(f.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
-            out.append({"id": f.parent.name, "product": d.get("product"), "char": d.get("char"),
+            out.append({"id": f.parent.name, "name": d.get("product"), "product": d.get("product"), "char": d.get("char"),
                         "location": d.get("location"), "path": _rel(f, paths.DATA_ROOT),
+                        "pattern_id": d.get("pattern_id"),
                         "thumb": self._video_thumb(d),
                         "policy": self._policy_label(f.parent), "platforms": policy.load_platforms(f.parent)})
         return {"videos": out}
@@ -1071,8 +1102,29 @@ class Api:
         for p in ctx["poses"]:
             kf = keyframe_path(char, location, pid, p["name"]) if p["has_keyframe"] else None
             poses.append({**p, "keyframe": Path(kf).as_posix() if kf else None})
-        return {"types": list(schemas.TYPES), "poses": poses, "actions": ctx["actions"],
-                "refs": ctx["product"]["refs"], "limits": ctx["limits"], "platforms": policy.platform_options()}
+        prod_ctx = ctx.get("product") or {}
+        broll_items = []
+        try:
+            real_prod = self._product(pid)
+            for item in broll_mod.list_broll(real_prod, paths.DATA_ROOT):
+                broll_items.append({**item, "url": self._media_srv.url_for(item["video"]) if item.get("exists") else None})
+        except Exception:
+            broll_items = [{"slug": k, "label": k, "exists": True} for k in (prod_ctx.get("broll") or [])]
+        skus_list = list(prod_ctx.get("skus") or [])
+        act_meta = {a["id"]: a for a in actions_mod.list_actions(char=char, location=location, product=pid)}
+        enriched_actions = [
+            {
+                **a,
+                "label": act_meta.get(a["name"], {}).get("label") or a["name"],
+                "category": act_meta.get(a["name"], {}).get("category") or "handheld",
+                "has_clip": bool(act_meta.get(a["name"], {}).get("has_clip")),
+                "clips_count": int(act_meta.get(a["name"], {}).get("clips_count") or 0),
+            }
+            for a in (ctx.get("actions") or [])
+        ]
+        return {"types": list(schemas.TYPES), "poses": poses, "actions": enriched_actions,
+                "refs": prod_ctx.get("refs") or [], "broll": broll_items, "skus": skus_list,
+                "bgm_list": self._bgm_list(), "limits": ctx["limits"], "platforms": policy.platform_options()}
 
     @_safe
     def validate(self, shots, pid=None, platforms=None):
@@ -1208,11 +1260,52 @@ class Api:
             raise ApiError("invalid", "Seed phải là số nguyên từ 1")
         return seed
 
+    @staticmethod
+    def _hero_poses(shots: dict) -> list[str]:
+        out: list[str] = []
+        seen: set[str] = set()
+        for s in shots.get("shots", []):
+            kf = s.get("keyframe")
+            if isinstance(kf, str) and kf and kf not in seen:
+                seen.add(kf)
+                out.append(kf)
+        c, loc, prod = shots.get("char"), shots.get("location"), shots.get("product")
+        if c and loc:
+            kdir = paths.DATA_ROOT / "chars" / str(c) / "keyframes" / str(loc)
+            for d in ((kdir / str(prod)) if prod else None, kdir):
+                if d and d.is_dir():
+                    for p in sorted(d.glob("*.png")):
+                        if p.stem not in seen:
+                            seen.add(p.stem)
+                            out.append(p.stem)
+        return out
+
+    @staticmethod
+    def _one_shot_action_presets() -> list[dict]:
+        return [
+            {"id": a["id"], "label": a["label"], "category": a["category"]}
+            for a in actions_mod.list_actions()
+            if a.get("one_shot_ok")
+        ]
+
     @_safe
     def render_preflight(self, vid):
         vdir = self._vid(vid)
         r = render.preflight(vdir.name)
-        return {**r, "mp4_url": self._mp4(vdir)[1]}
+        shots = self._read_shots(vdir)
+        mp4_p = vdir / f"{vdir.name}.mp4"
+        draft_p = vdir / "work" / "draft_preview.mp4"
+        return {
+            **r,
+            "mp4_url": self._mp4(vdir)[1],
+            "inline_video_url": self._media_srv.url_for(mp4_p) if mp4_p.is_file() else None,
+            "draft_video_url": self._media_srv.url_for(draft_p) if draft_p.is_file() else None,
+            "render_opts": render.render_opts_of(shots),
+            "hero_poses": self._hero_poses(shots),
+            "action_presets": self._one_shot_action_presets(),
+            "bgm_list": self._bgm_list(),
+            "encoder": self._encoder_label(),
+        }
 
     @_safe
     def render_start(self, vid, mode="all"):
@@ -1249,16 +1342,111 @@ class Api:
                 log_tail = render._tail(vdir / "work" / "log_app.txt")
         stats = render.load_stats()
         est = render.estimate_remaining(shots, prog if state == "running" else None, render.k_factor(stats))
-        changed = render.changed_shots(shots, render.read_used(vdir.name), render.keyframe_stamps(shots))
+        used = render.read_used(vdir.name)
+        changed = render.changed_shots(shots, used, render.keyframe_stamps(shots))
         kept = sum(1 for s in shots.get("shots", []) if s.get("id") not in changed
                    and (vdir / "work" / "shots" / f"{s.get('id')}.mp4").is_file())
+        shot_urls = {}
+        for s in shots.get("shots", []):
+            sid = s.get("id")
+            sp = vdir / "work" / "shots" / f"{sid}.mp4"
+            if sid and sp.is_file():
+                u = self._media_srv.url_for(sp)
+                if u:
+                    shot_urls[sid] = u
+        mp4_p = vdir / f"{vdir.name}.mp4"
+        draft_p = vdir / "work" / "draft_preview.mp4"
         return {"state": state, "progress": prog, "message": message, "changed": changed, "kept": kept,
-                "pace": script.pace_of(shots), "pace_changed": render.pace_changed(shots, render.read_used(vdir.name)),
+                "pace": script.pace_of(shots), "pace_changed": render.pace_changed(shots, used),
+                "render_opts": render.render_opts_of(shots),
+                "render_opts_changed": render.render_opts_changed(shots, used),
+                "hero_poses": self._hero_poses(shots),
+                "action_presets": self._one_shot_action_presets(),
                 "elapsed": prog.get("elapsed") if prog else None,
                 "estimate_min": round(est, 1), "estimate_note": "" if stats else render.ESTIMATE_NOTE,
-                "mp4": mp4, "mp4_url": mp4_url, "caption": self._caption(vdir), "log_tail": log_tail,
+                "mp4": mp4, "mp4_url": mp4_url,
+                "inline_video_url": self._media_srv.url_for(mp4_p) if mp4_p.is_file() else None,
+                "draft_video_url": self._media_srv.url_for(draft_p) if draft_p.is_file() else None,
+                "shot_urls": shot_urls,
+                "bgm_list": self._bgm_list(),
+                "encoder": self._encoder_label(),
+                "caption": self._caption(vdir), "log_tail": log_tail,
                 "interrupted": bool(st.get("interrupted")),
                 "order": [{"id": s.get("id"), "type": s.get("type")} for s in render.pipeline_order(shots)]}
+
+    @_safe
+    def set_render_opts(self, vid, opts):
+        """Lưu render_opts (độ phân giải, karaoke, safe-zone, BGM, PiP, fast_draft) không cần render lại cảnh AI."""
+        vdir = self._vid(vid)
+        clean = render.normalize_render_opts(opts)
+
+        def write():
+            d = self._read_shots(vdir)
+            d["render_opts"] = clean
+            store.atomic_write_json(vdir / "shots.json", d)
+
+        try:
+            render.RUNNER.run_if_idle(vdir.name, write)
+        except render.BusyError:
+            raise ApiError("busy", "Video này đang render, đợi xong hoặc hủy trước khi đổi cài đặt.")
+        return {"ok": True, "render_opts": clean}
+
+    @_safe
+    def preview_draft_video(self, vid):
+        """Dựng video nháp 720p (0 giây GPU ComfyUI) và trả URL phát inline."""
+        vdir = self._vid(vid)
+        t0 = time.monotonic()
+        try:
+            out = render.build_fast_draft(vdir.name, data_root=paths.DATA_ROOT)
+        except Exception as e:
+            raise ApiError("render", f"Không dựng được bản nháp nhanh: {e}")
+        return {"ok": True, "url": self._media_srv.url_for(out), "seconds": round(time.monotonic() - t0, 2)}
+
+    @_safe
+    def pick_video_file(self):
+        return self._pick_one("Chọn clip B-roll cận sản phẩm", ("Video (*.mp4;*.mov;*.webm;*.mkv)",))
+
+    @_safe
+    def add_product_broll(self, pid, token, slug=None, label=""):
+        pid = _slug(pid)
+        src = self._picked_path(token, "clip video")
+        try:
+            item = broll_mod.add_broll_clip(pid, src, slug=slug, label=label, data_root=paths.DATA_ROOT)
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+        except FileNotFoundError as e:
+            raise ApiError("not_found", str(e))
+        item["url"] = self._media_srv.url_for(item["video"]) if item.get("exists") else None
+        return {"ok": True, "item": item}
+
+    @_safe
+    def delete_product_broll(self, pid, slug):
+        pid = _slug(pid)
+        try:
+            ok = broll_mod.delete_broll_clip(pid, slug, data_root=paths.DATA_ROOT)
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+        return {"ok": ok}
+
+    @_safe
+    def list_bgm(self):
+        return {"items": self._bgm_list()}
+
+    @_safe
+    def pick_bgm_file(self):
+        return self._pick_one("Chọn file nhạc nền BGM", ("Audio (*.mp3;*.ogg;*.wav;*.m4a)",))
+
+    @_safe
+    def add_bgm(self, token, name=""):
+        src = self._picked_path(token, "nhạc nền")
+        if src.suffix.lower() not in {".ogg", ".mp3", ".wav", ".m4a"}:
+            raise ApiError("invalid", "Nhạc nền phải là .ogg/.mp3/.wav/.m4a")
+        bdir = paths.DATA_ROOT / "bgm"
+        bdir.mkdir(parents=True, exist_ok=True)
+        stem = broll_mod._slugify(name or src.stem)
+        dst = bdir / f"{stem}{src.suffix.lower()}"
+        shutil.copy2(src, dst)
+        return {"ok": True, "id": stem, "items": self._bgm_list()}
 
     @_safe
     def render_cancel(self, vid):
@@ -2269,8 +2457,8 @@ class Api:
             raise ApiError("invalid", str(e))
 
     @_safe
-    def list_patterns(self, category=None):
-        return {"patterns": patterns_mod.list_patterns(category)}
+    def list_patterns(self, category=None, platform=None, status=None, q=None):
+        return {"patterns": patterns_mod.list_patterns(category, platform=platform, status=status, q=q)}
 
     @_safe
     def get_pattern(self, pid):
@@ -2314,6 +2502,251 @@ class Api:
             return {"pattern": pat}
         except ValueError as e:
             raise ApiError("invalid", str(e))
+
+    @_safe
+    def pick_rea_video_dir(self):
+        import webview
+        if not webview.windows:
+            return {"token": None, "name": None}
+        sel = webview.windows[0].create_file_dialog(webview.FOLDER_DIALOG)
+        if not sel:
+            return {"token": None, "name": None}
+        p = Path(sel[0])
+        tok = uuid.uuid4().hex[:8]
+        self._picked_dirs[tok] = p
+        return {"token": tok, "name": p.name}
+
+    @_safe
+    def ingest_rea_video_token(self, token, slug, category="chung"):
+        if token not in self._picked_dirs:
+            raise ApiError("invalid", "Thư mục chưa được chọn qua hộp thoại")
+        try:
+            ref = pattern_ingest.ingest_rea_video(self._picked_dirs[token], slug, category=category, enforce_root=False)
+            return {"ref": ref}
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+
+    @_safe
+    def synthesize_pattern_from_refs(self, slugs, pid, name, category="chung"):
+        if not isinstance(slugs, list) or not slugs:
+            raise ApiError("invalid", "Cần chọn ít nhất 1 video mẫu")
+        clean_pid = patterns_mod._key(pid, "công thức") if isinstance(pid, str) else None
+        if not clean_pid:
+            raise ApiError("invalid", "Mã công thức không hợp lệ")
+
+        def run(cancel, progress):
+            progress("Claude đang tổng hợp công thức từ các video mẫu")
+            try:
+                pat = pattern_ingest.synthesize_pattern_with_claude(
+                    slugs, clean_pid, str(name or clean_pid), category=category, bridge=self._bridge(cancel)
+                )
+            except ValueError as e:
+                raise ApiError("invalid", str(e))
+            return {"pattern": pat}
+        return {"job": self._start("synth_pattern", run)}
+
+    @_safe
+    def restore_default_patterns(self):
+        restored = patterns_mod.restore_defaults()
+        return {"restored": restored, "patterns": patterns_mod.list_patterns()}
+
+    @_safe
+    def extract_pattern_from_video(self, vid, pid, name, platforms=None, framework="custom"):
+        vdir = self._vid(vid)
+        try:
+            pat = patterns_mod.extract_pattern_from_video(
+                vdir.name, pid, name, platforms=platforms, framework=framework or "custom"
+            )
+            return {"pattern": pat}
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+
+    # ---- Kho Hook Bank ----
+    @_safe
+    def list_hooks(self, platform=None, category=None, hook_type=None, status=None, q=None):
+        return {"hooks": hooks_mod.list_hooks(platform=platform, category=category, hook_type=hook_type, status=status, q=q)}
+
+    @_safe
+    def save_hook(self, hid, data, overwrite=True):
+        try:
+            return {"hook": hooks_mod.save_hook(hid, data, overwrite=bool(overwrite))}
+        except FileExistsError:
+            raise ApiError("exists", f"Hook '{hid}' đã tồn tại")
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+
+    @_safe
+    def delete_hook(self, hid):
+        try:
+            return {"deleted": hooks_mod.delete_hook(hid)}
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+
+    @_safe
+    def set_hook_status(self, hid, status):
+        try:
+            return {"hook": hooks_mod.set_hook_status(hid, status)}
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+
+    @_safe
+    def restore_default_hooks(self):
+        restored = hooks_mod.restore_defaults()
+        return {"restored": restored, "hooks": hooks_mod.list_hooks()}
+
+    # ---- Kho Action & Clip Tái Dùng ----
+    def _attach_clip_urls(self, clips: list[dict]) -> list[dict]:
+        out = []
+        for cl in clips:
+            url = self._media_srv.url_for(paths.DATA_ROOT / cl["rel"]) if cl.get("rel") else None
+            out.append({**cl, "url": url})
+        return out
+
+    @_safe
+    def list_actions(self, category=None, action_type=None, status=None, q=None, char=None, location=None, product=None):
+        items = actions_mod.list_actions(
+            category=category, action_type=action_type, status=status, q=q,
+            char=char, location=location, product=product,
+        )
+        for it in items:
+            it["clips"] = self._attach_clip_urls(it.get("clips") or [])
+            it["preview_url"] = next((c["url"] for c in it["clips"] if c.get("url")), None)
+        return {"actions": items}
+
+    @_safe
+    def save_action(self, key, data, overwrite=True):
+        try:
+            return {"action": actions_mod.save_action(key, data, overwrite=bool(overwrite))}
+        except FileExistsError:
+            raise ApiError("exists", f"Hành động '{key}' đã tồn tại")
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+
+    @_safe
+    def delete_action(self, key):
+        try:
+            return {"deleted": actions_mod.delete_action(key)}
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+
+    @_safe
+    def set_action_status(self, key, status):
+        try:
+            return {"action": actions_mod.set_action_status(key, status)}
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+
+    @_safe
+    def restore_default_actions(self):
+        restored = actions_mod.restore_defaults()
+        items = actions_mod.list_actions()
+        for it in items:
+            it["clips"] = self._attach_clip_urls(it.get("clips") or [])
+            it["preview_url"] = next((c["url"] for c in it["clips"] if c.get("url")), None)
+        return {"restored": restored, "actions": items}
+
+    @_safe
+    def list_action_clips(self, char=None, location=None, product=None):
+        return {"clips": self._attach_clip_urls(actions_mod.list_action_clips(char=char, location=location, product=product))}
+
+    @_safe
+    def promote_shot_to_library(self, vid, shot_id, action_key, label=None, category=None, shared=False, prompt=None):
+        vdir = self._vid(vid)
+        try:
+            res = actions_mod.promote_shot_to_library(
+                vdir.name, shot_id, action_key,
+                label=label, category=category, shared=bool(shared), prompt=prompt,
+            )
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+        except FileNotFoundError as e:
+            raise ApiError("not_found", str(e))
+        res["clip_url"] = self._media_srv.url_for(paths.DATA_ROOT / res["clip_rel"])
+        return {"ok": True, **res}
+
+    @_safe
+    def import_action_clip(self, char, location, action_key, token, product=None, label=None, category="handheld", prompt=None, shared=False):
+        src = self._picked_path(token, "clip hành động")
+        try:
+            res = actions_mod.import_action_clip(
+                char, location, action_key, src,
+                product=product or "", label=label, category=category or "handheld",
+                prompt=prompt, shared=bool(shared),
+            )
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+        except FileNotFoundError as e:
+            raise ApiError("not_found", str(e))
+        res["clip_url"] = self._media_srv.url_for(paths.DATA_ROOT / res["clip_rel"])
+        return {"ok": True, **res}
+
+    @_safe
+    def delete_action_clip(self, rel_path):
+        try:
+            return {"deleted": actions_mod.delete_action_clip(rel_path)}
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+        except FileNotFoundError as e:
+            raise ApiError("not_found", str(e))
+
+    @_safe
+    def clone_video_hook(self, vid, new_hook=None, pattern_id=None):
+        vdir = self._vid(vid)
+        sf = vdir / "shots.json"
+        if not sf.is_file():
+            raise ApiError("invalid", f"Video '{vid}' chưa có shots.json")
+        try:
+            orig = json.loads(sf.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise ApiError("invalid", "shots.json bị hỏng định dạng JSON")
+        pat = self._load_pattern_opt(pattern_id)
+
+        # Cấp mã mới duy nhất: <vid>-v2, -v3... không vượt 60 ký tự
+        stem = orig.get("id") or vid
+        stem = re.sub(r"-v\d+$", "", str(stem))[:54]
+        n = 2
+        while True:
+            cand = f"{stem}-v{n}"
+            if SLUG.match(cand) and not (paths.DATA_ROOT / "videos" / cand).exists():
+                break
+            n += 1
+
+        cloned = copy.deepcopy(orig)
+        cloned["id"] = cand
+        if pat is not None:
+            cloned["pattern_id"] = pat["id"]
+        shots = cloned.get("shots") or []
+        hook_txt = str(new_hook).strip() if new_hook is not None else ""
+        if hook_txt and shots and isinstance(shots[0], dict):
+            if "vo" in shots[0] and not shots[0].get("line"):
+                shots[0]["vo"] = hook_txt
+            else:
+                shots[0]["line"] = hook_txt
+
+        dst = paths.DATA_ROOT / "videos" / cand / "shots.json"
+        store.atomic_write_json(dst, cloned)
+        return {"vid": cand, "shots": cloned, "path": _rel(dst, paths.DATA_ROOT)}
+
+    # ---- dung lượng & sao lưu ----
+    @_safe
+    def storage_summary(self, days=7):
+        try:
+            return storage.storage_summary(paths.DATA_ROOT, paths.APP_TMP, bak_days=int(days))
+        except (TypeError, ValueError) as e:
+            raise ApiError("invalid", str(e))
+
+    @_safe
+    def cleanup_old_backups(self, days=7):
+        try:
+            return storage.cleanup_old_backups(paths.DATA_ROOT, days=int(days))
+        except (TypeError, ValueError) as e:
+            raise ApiError("invalid", str(e))
+
+    @_safe
+    def open_data_root(self):
+        paths.DATA_ROOT.mkdir(parents=True, exist_ok=True)
+        self._startfile(paths.DATA_ROOT)
+        return {"ok": True}
 
     # ---- việc nền / phiên ----
     @_safe

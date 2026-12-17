@@ -4,11 +4,12 @@ import { ask } from "../lib/dialog.js";
 import { isSlug } from "../lib/ids.js";
 import { loadImage } from "../lib/img.js";
 import { syllables, rate } from "../lib/syllables.js";
-import { MOOD_NAMES, TYPE_NAMES, addShot, genKeyframesCommand, groupIssues, removeShot, reorder, renumber, setField, shotText, textField, timelineWidths, totalDur } from "../lib/storyboard.js";
+import { MOOD_NAMES, TYPE_NAMES, addShot, createHistory, genKeyframesCommand, groupIssues, pushHistory, redoHistory, removeShot, reorder, renumber, setField, shotText, textField, timelineWidths, totalDur, undoHistory } from "../lib/storyboard.js";
+import { SAFE_ZONE_MODES, safeZoneOverlayHtml, subtitlePreviewStyle } from "../lib/safezone.js";
 import { paceOf, totalRange } from "../lib/pacefmt.js";
 import { ensureS3 } from "./step3a.js";
 
-const TCOL = { talk: ["--talkbg", "--talkfg"], action: ["--actbg", "--actfg"], insert: ["--insbg", "--insfg"], library: ["--libbg", "--libfg"] };
+const TCOL = { talk: ["--talkbg", "--talkfg"], action: ["--actbg", "--actfg"], insert: ["--insbg", "--insfg"], library: ["--libbg", "--libfg"], broll: ["--brollbg", "--brollfg"] };
 const tcol = (t) => { const c = TCOL[t] || TCOL.insert; return `background:var(${c[0]});color:var(${c[1]})`; };
 const angleSig = (a) => JSON.stringify([a.title, a.hook, a.outline]);
 const fmt = (n) => String(Math.round(n * 10) / 10).replace(".", ",");
@@ -53,6 +54,8 @@ export async function render(ctx, wiz) {
     h("caption", { class: "faint", style: "text-align:left;padding:4px 0" }, "Kéo tay nắm ⠿ hoặc dùng nút ↑ ↓ để đổi thứ tự cảnh."),
     h("thead", {}, h("tr", {}, ["Thứ tự", "Khung", "Cảnh", "Giây", "Lời", "Keyframe"].map((t) => h("th", { scope: "col" }, t)))), tbody);
   const addBtn = h("button", { type: "button", class: "btn-ghost", id: "add" }, "+ Thêm cảnh");
+  const undoBtn = h("button", { type: "button", class: "btn-ghost btn-sm", id: "undo3b", title: "Hoàn tác (Ctrl+Z)", disabled: true }, "↺ Hoàn tác");
+  const redoBtn = h("button", { type: "button", class: "btn-ghost btn-sm", id: "redo3b", title: "Làm lại (Ctrl+Y)", disabled: true }, "↻ Làm lại");
   const panel = h("section", { class: "card col", id: "panel", "aria-label": "Sửa cảnh" });
   const saveBtn = h("button", { type: "button", class: "btn", id: "save" }, "Lưu storyboard");
   const vidIn = h("input", { type: "text", id: "vid", autocomplete: "off", "aria-label": "Mã video" });
@@ -62,6 +65,9 @@ export async function render(ctx, wiz) {
   const work = h("div", { class: "col", id: "work" },
     stale, summary,
     h("section", { class: "card col", "aria-label": "Thanh thời gian và danh sách cảnh" },
+      h("div", { class: "row wrap", style: "justify-content:space-between;align-items:center" },
+        h("span", { class: "faint" }, "Chỉnh kịch bản & xem trước vùng an toàn 9:16"),
+        h("div", { class: "row", style: "gap:6px" }, undoBtn, redoBtn)),
       timeline, h("div", { style: "max-height:360px;overflow-y:auto" }, table), h("div", { class: "row wrap" }, addBtn)),
     panel,
     h("section", { class: "card col", "aria-label": "Lưu" },
@@ -79,10 +85,43 @@ export async function render(ctx, wiz) {
 
   const showErr = (m) => { err.textContent = m || ""; err.hidden = !m; };
   let hlId = null;   // cảnh được tô sáng khi mở từ ⑤ (theo mã cảnh, không theo vị trí)
+  let szMode = "tiktok_shop";
+  let hist = null;
   let seq = 0, pending = false, busy = false, saving = false, sbRef = null;
   const sb = () => sbRef;
   // nền tảng cần kiểm policy; video cũ/mới mặc định TikTok, [] = không kiểm
   const plats = () => (sbRef && Array.isArray(sbRef.platforms) ? sbRef.platforms : ["tiktok"]);
+
+  function syncHistBtns() {
+    undoBtn.disabled = !hist || !hist.past.length || busy;
+    redoBtn.disabled = !hist || !hist.future.length || busy;
+  }
+  function pushSnap() {
+    if (!sbRef || !hist) return;
+    hist = pushHistory(hist, sbRef.shots.shots);
+    syncHistBtns();
+  }
+  const pushSnapDebounced = debounce(pushSnap, 450);
+  function applyHistory(nextH) {
+    if (!nextH || busy) return;
+    hist = nextH;
+    sb().shots = { ...sb().shots, shots: structuredClone(hist.present) };
+    sb().sel = Math.max(0, Math.min(sb().sel, sb().shots.shots.length - 1));
+    syncHistBtns();
+    drawAll();
+    touch();
+  }
+  undoBtn.addEventListener("click", () => hist && applyHistory(undoHistory(hist)));
+  redoBtn.addEventListener("click", () => hist && applyHistory(redoHistory(hist)));
+  const onUndoRedoKey = (e) => {
+    if (!wiz.main.isConnected) { document.removeEventListener("keydown", onUndoRedoKey); return; }
+    if (!e.ctrlKey || e.altKey || busy) return;
+    const tag = (document.activeElement && document.activeElement.tagName) || "";
+    if (tag === "TEXTAREA" || tag === "INPUT") return;
+    if (e.key.toLowerCase() === "z" && !e.shiftKey) { e.preventDefault(); hist && applyHistory(undoHistory(hist)); }
+    else if (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey)) { e.preventDefault(); hist && applyHistory(redoHistory(hist)); }
+  };
+  document.addEventListener("keydown", onUndoRedoKey);
 
   // ---------- kiểm tra ----------
   const validate = debounce(async () => {
@@ -170,6 +209,7 @@ export async function render(ctx, wiz) {
       const thumb = h("div", { class: "slot tall", style: "overflow:hidden" }, "");
       const pose = poseOf(s.keyframe);
       if (pose && pose.keyframe) getKf(pose.keyframe).then((im) => { if (im && im.data_url) { thumb.textContent = ""; thumb.append(h("img", { src: im.data_url, alt: "", style: "width:100%;height:100%;object-fit:cover" })); } });
+      else if (s.type === "broll") thumb.textContent = s.broll ? "Clip" : "SKU";
       const tr = h("tr", { draggable: true, "data-i": i, class: fromVideo && s.id === hlId ? "hl" : "", style: sb().sel === i ? "background:var(--surf2)" : "",
         ondragstart: (e) => { dragFrom = i; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(i)); },
         ondragover: (e) => { if (dragFrom >= 0) { e.preventDefault(); tr.style.outline = "2px dashed var(--pri)"; } },
@@ -186,9 +226,9 @@ export async function render(ctx, wiz) {
         h("td", {}, fmt(s.dur)),
         h("td", { style: "overflow-wrap:anywhere;min-width:200px" },
           h("div", {}, text || h("span", { class: "faint" }, "(chưa có lời)")),
-          h("div", { class: "faint" }, [s.action ? `hành động: ${s.action}` : "", s.ref ? `ảnh: ${s.ref}` : "", text ? `${n} âm tiết · ${fmt(r)}/s` : ""].filter(Boolean).join(" · ")),
+          h("div", { class: "faint" }, [s.action ? `hành động: ${s.action}` : "", s.ref ? `ảnh: ${s.ref}` : "", s.type === "broll" ? (s.broll ? `B-roll: ${s.broll}` : `SKU 1080p: ${s.sku || "chính"}`) : "", text ? `${n} âm tiết · ${fmt(r)}/s` : ""].filter(Boolean).join(" · ")),
           its.filter((x) => x.level === "error").map((x) => h("div", { class: "alert", role: "alert", style: "margin-top:4px" }, x.msg))),
-        h("td", {}, hasKf ? h("span", { class: `chip ${kfBad ? "warn" : "ok"}` }, kfBad ? "chờ keyframe" : "keyframe") : h("span", { class: "faint" }, "—")));
+        h("td", {}, hasKf ? h("span", { class: `chip ${kfBad ? "warn" : "ok"}` }, kfBad ? "chờ keyframe" : "keyframe") : h("span", { class: "faint" }, s.type === "broll" ? "0s GPU" : "—")));
       tbody.append(tr);
     });
     if (focus) { const b = tbody.querySelector(focus); if (b && !b.disabled) b.focus(); else { const a = tbody.querySelector(focus.replace("down", "up")); if (a) a.focus(); } }
@@ -200,6 +240,7 @@ export async function render(ctx, wiz) {
     const cur = sb().shots.shots[sb().sel];
     sb().sel = Math.max(0, moved.indexOf(cur));
     sb().shots = { ...sb().shots, shots: renumber(moved) };
+    pushSnap();
     drawTable(focusSel); drawTimeline(); drawPanel(); touch(); drawSummary();
   }
 
@@ -217,14 +258,35 @@ export async function render(ctx, wiz) {
     panel.textContent = "";
     const i = sb().sel, s = sb().shots.shots[i];
     if (!s) { panel.append(h("p", { class: "muted" }, "Chưa có cảnh. Bấm “+ Thêm cảnh”.")); return; }
-    const edit = (k, v) => { sb().shots = { ...sb().shots, shots: setField(sb().shots.shots, i, k, v) }; touch(); drawTimeline(); drawTable(); drawSummary(); updateCount(); };
+    const edit = (k, v, immediateHist = true) => {
+      sb().shots = { ...sb().shots, shots: setField(sb().shots.shots, i, k, v) };
+      if (immediateHist) pushSnap(); else pushSnapDebounced();
+      touch(); drawTimeline(); drawTable(); drawSummary(); updateCount();
+    };
     const tf = textField(s);
     const ta = h("textarea", { id: "text", rows: 3, value: s[tf] || "", "aria-describedby": "count" });
-    ta.addEventListener("input", () => edit(tf, ta.value));
+    const simSub = h("div", { class: "sub-sim", style: subtitlePreviewStyle(szMode) });
+    const paintSim = (txt) => {
+      const words = (txt || "").trim().split(/\s+/).filter(Boolean).slice(0, 6);
+      simSub.textContent = "";
+      if (!words.length) { simSub.hidden = true; return; }
+      simSub.hidden = false;
+      const mid = Math.min(1, words.length - 1);
+      words.forEach((w, idx) => {
+        if (idx > 0) simSub.append(" ");
+        simSub.append(idx === mid ? h("b", {}, w) : w);
+      });
+    };
+    paintSim(s[tf] || "");
+    ta.addEventListener("input", () => { edit(tf, ta.value, false); paintSim(ta.value); });
     countEl = h("div", { id: "count", class: "faint", role: "status" });
     const dur = h("input", { type: "number", id: "dur", min: "1", max: "6", step: "0.1", value: String(s.dur) });
-    dur.addEventListener("input", () => { const v = parseFloat(dur.value); if (!Number.isNaN(v)) edit("dur", v); });
-    const typeSel = mkSelect("type", "Loại cảnh", opt.types.map((t) => ({ value: t, label: TYPE_NAMES[t] || t })), s.type, (v) => { edit("type", v); drawPanel(); });
+    dur.addEventListener("input", () => { const v = parseFloat(dur.value); if (!Number.isNaN(v)) edit("dur", v, false); });
+    const availTypes = (opt.types || []).filter((t) => {
+      if (t === "broll") return (opt.broll && opt.broll.length) || (opt.skus && opt.skus.length);
+      return true;
+    });
+    const typeSel = mkSelect("type", "Loại cảnh", availTypes.map((t) => ({ value: t, label: TYPE_NAMES[t] || t })), s.type, (v) => { edit("type", v); drawPanel(); });
     typeSel.querySelector("option[value='']").remove();
     const fields = [typeSel, h("div", {}, h("label", { class: "lbl", htmlFor: "dur" }, "Số giây (1–6)"), dur)];
     moodEl = null;
@@ -233,25 +295,68 @@ export async function render(ctx, wiz) {
       moodEl.hidden = !shotText(s).trim();   // cảnh không có lời thì không có gì để gắn cảm xúc; updateCount cập nhật khi gõ
       fields.push(moodEl);
     }
-    const thumb = h("div", { class: "slot", style: "aspect-ratio:9/16;width:160px;overflow:hidden;font-size:13px;text-align:center;padding:6px" }, "Không dùng keyframe");
+
+    // Preview 9:16 + mô phỏng phụ đề + Safe-Zone SVG toggle
+    const mediaBox = h("div", { class: "player-frame", style: "width:200px" });
+    const mediaSlot = h("div", { class: "slot", style: "width:100%;height:100%;border-radius:0;font-size:13px;text-align:center;padding:8px" }, "Không dùng keyframe");
+    const szHost = h("div", {});
+    szHost.innerHTML = safeZoneOverlayHtml(szMode);
+    mediaBox.append(mediaSlot, simSub, szHost);
+
     const kfPose = poseOf(s.keyframe);
     if (["talk", "action", "library"].includes(s.type)) {
       fields.push(mkSelect("pose", "Tư thế (keyframe)", opt.poses.map((p) => ({ value: p.name, label: `${p.name}${p.has_keyframe ? "" : " · chờ keyframe"}` })), s.keyframe, (v) => { edit("keyframe", v); drawPanel(); }));
-      thumb.textContent = kfPose && kfPose.keyframe ? "" : "Chờ keyframe";
-      if (kfPose && kfPose.keyframe) getKf(kfPose.keyframe).then((im) => { if (im && im.data_url) { thumb.textContent = ""; thumb.append(h("img", { src: im.data_url, alt: `Keyframe ${kfPose.name}`, style: "width:100%;height:100%;object-fit:cover" })); } });
+      mediaSlot.textContent = kfPose && kfPose.keyframe ? "" : "Chờ keyframe";
+      if (kfPose && kfPose.keyframe) getKf(kfPose.keyframe).then((im) => { if (im && im.data_url) { mediaSlot.textContent = ""; mediaSlot.append(h("img", { src: im.data_url, alt: `Keyframe ${kfPose.name}` })); } });
     }
     if (s.type === "action" || s.type === "library") {
-      fields.push(mkSelect("action", "Hành động", opt.actions.filter((a) => a.type === s.type).map((a) => ({ value: a.name, label: `${a.name} · tối đa ${a.max_s} giây${a.status === "tested" ? "" : " · chưa thử"}` })), s.action, (v) => edit("action", v)));
+      fields.push(mkSelect("action", "Hành động", opt.actions.filter((a) => a.type === s.type).map((a) => ({ value: a.name, label: `${a.label || a.name} (${a.name}) · ≤${a.max_s}s${a.has_clip ? " [0s GPU]" : a.status === "tested" ? "" : " · mới"}` })), s.action, (v) => edit("action", v)));
     }
     if (s.type === "insert") fields.push(mkSelect("ref", "Ảnh sản phẩm (ref)", opt.refs.map((r) => ({ value: r, label: r })), s.ref, (v) => edit("ref", v)));
+    if (s.type === "broll") {
+      const bList = opt.broll || [];
+      if (bList.length) {
+        fields.push(mkSelect("broll-clip", "Clip B-roll (không chọn = dùng ảnh SKU)", bList.map((b) => ({ value: b.slug, label: `${b.label || b.slug} (${b.dur || 0}s)` })), s.broll || "", (v) => {
+          edit("broll", v);
+          drawPanel();
+        }, "Ảnh SKU chuyển động 1080p"));
+      }
+      if (!s.broll) {
+        fields.push(mkSelect("broll-sku", "Ảnh SKU sắc nét", (opt.skus || []).map((k) => ({ value: k, label: k })), s.sku || ((opt.skus || [])[0] || ""), (v) => edit("sku", v), "(SKU chính)"));
+        fields.push(mkSelect("broll-move", "Chuyển động SKU", [
+          { value: "zoom_in", label: "Phóng nhẹ vào (Zoom in)" },
+          { value: "zoom_out", label: "Thu nhẹ ra (Zoom out)" },
+          { value: "pan", label: "Lia ngang (Pan)" },
+          { value: "hold", label: "Giữ tĩnh nét" },
+        ], s.move || "zoom_in", (v) => edit("move", v), "Phóng nhẹ vào"));
+        const skuRel = `products/${pid}/refs/${s.sku || (opt.skus && opt.skus[0]) || "main"}.png`;
+        getKf(skuRel).then((im) => { if (im && im.data_url) { mediaSlot.textContent = ""; mediaSlot.append(h("img", { src: im.data_url, alt: "SKU B-roll", style: "background:#fff" })); } else mediaSlot.textContent = "SKU 1080p Motion"; });
+      } else {
+        const hit = bList.find((x) => x.slug === s.broll);
+        if (hit && hit.url) {
+          mediaSlot.textContent = "";
+          mediaSlot.append(h("video", { src: hit.url, controls: true, muted: true, playsinline: true }));
+        } else {
+          mediaSlot.textContent = `B-roll: ${s.broll}`;
+        }
+      }
+    }
+
+    const szBar = h("div", { class: "sz-bar", role: "group", "aria-label": "Lớp phủ vùng an toàn 9:16" },
+      SAFE_ZONE_MODES.map((m) => h("button", {
+        type: "button", class: "sz-btn", "aria-pressed": szMode === m.id ? "true" : "false",
+        onclick: () => { szMode = m.id; drawPanel(); },
+      }, m.label)));
+
+    const prevCol = h("div", { class: "col", style: "gap:8px;width:200px;flex:none" }, mediaBox, szBar);
     issuesBox = h("div", { class: "col", id: "shot-issues", style: "gap:6px" });
     const hint = h("input", { type: "text", id: "hint", placeholder: "Gợi ý cho Claude, ví dụ: ngắn hơn, bớt quảng cáo", "aria-label": "Gợi ý cho Claude" });
     const ask1 = h("button", { type: "button", class: "btn", id: "rewrite", disabled: busy, onclick: () => rewrite(s.id, hint.value) }, "Nhờ Claude sửa");
     const del = h("button", { type: "button", class: "btn-ghost", id: "del", onclick: () => remove(i) }, "Xóa cảnh");
     panel.append(
       h("h2", {}, `Cảnh ${s.id}`),
-      h("div", { class: "row wrap", style: "align-items:flex-start" }, thumb,
-        h("div", { class: "grow col" }, h("div", {}, h("label", { class: "lbl", htmlFor: "text" }, s.type === "talk" ? "Lời thoại (nhân vật nói)" : "Lời đọc (vo)"), ta), countEl,
+      h("div", { class: "row wrap", style: "align-items:flex-start;gap:16px" }, prevCol,
+        h("div", { class: "grow col", style: "min-width:260px" }, h("div", {}, h("label", { class: "lbl", htmlFor: "text" }, s.type === "talk" ? "Lời thoại (nhân vật nói)" : "Lời đọc (vo)"), ta), countEl,
           h("div", { class: "grid", style: "grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px" }, fields))),
       issuesBox,
       h("div", { class: "row wrap" }, hint, ask1, del));
@@ -300,18 +405,21 @@ export async function render(ctx, wiz) {
     const pose = (opt.poses.find((p) => p.has_keyframe) || opt.poses[0] || {}).name || "";
     sb().shots = { ...sb().shots, shots: addShot(sb().shots.shots, pose) };
     sb().sel = sb().shots.shots.length - 1;
+    pushSnap();
     drawTable(); drawTimeline(); drawPanel(); touch(); drawSummary();
     panel.querySelector("#text").focus();
   });
   function remove(i) {
     sb().shots = { ...sb().shots, shots: removeShot(sb().shots.shots, i) };
     sb().sel = Math.min(sb().sel, sb().shots.shots.length - 1);
+    pushSnap();
     drawTable(); drawTimeline(); drawPanel(); touch(); drawSummary();
   }
 
   // ---------- việc Claude ----------
   function setBusy(b) {
     busy = b; regen.disabled = b || fromVideo; addBtn.disabled = b;
+    syncHistBtns();
     // Khóa cả vùng sửa khi Claude đang chạy: sửa lúc này sẽ bị kết quả của Claude ghi đè (review B1).
     work.inert = b; work.style.opacity = b ? "0.6" : "";
     const r = panel.querySelector("#rewrite"); if (r) r.disabled = b;
@@ -329,6 +437,7 @@ export async function render(ctx, wiz) {
       if (res.state === "cancelled") { showErr("Đã hủy."); return; }
       if (res.state !== "done" || !res.result || res.result.error) { showErr((res.error && res.error.message) || (res.result && res.result.error && res.result.error.message) || "Claude chưa sửa được cảnh này. Thử lại."); return; }
       sb().shots = { ...sb().shots, shots: res.result.shots.shots };
+      pushSnap();
       validate.cancel();
       const my = ++seq;   // kết quả kiểm tra cũ còn đang chạy sẽ thấy my !== seq và bị bỏ (review B3)
       const v = await api.validate(sb().shots, pid, plats());
@@ -394,6 +503,8 @@ export async function render(ctx, wiz) {
 
   function start() {
     work.hidden = false; regen.disabled = fromVideo;
+    hist = createHistory(sb().shots.shots);
+    syncHistBtns();
     if (fromVideo && hlId == null) hlId = (sb().shots.shots[sb().sel] || {}).id || null;
     vidIn.value = sb().vid || "";
     stale.hidden = true;

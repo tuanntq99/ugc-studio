@@ -1,0 +1,79 @@
+{
+  "id": "khui-hop-san-voucher-shopee",
+  "name": "Khui hộp từng món -> Soi chi tiết/phụ kiện -> Săn giỏ",
+  "categories": [
+    "mỹ phẩm",
+    "đồ gia dụng",
+    "thời trang",
+    "công nghệ",
+    "chung"
+  ],
+  "platforms": [
+    "shopee",
+    "tiktok",
+    "shorts"
+  ],
+  "framework": "unboxing_deal",
+  "status": "winner",
+  "shot_mode_hint": "one_shot",
+  "pace_hint": "sat",
+  "hooks": [
+    "Đố các bạn biết trong hộp [tên sản phẩm] này có gì — khui cận từng chi tiết nha!",
+    "Ai đang săn mã ngon nhớ coi kỹ cận chất liệu và món đi kèm của [tên sản phẩm] trước khi chốt."
+  ],
+  "beats": [
+    {
+      "role": "unbox_hook",
+      "type": "talk",
+      "dur_range": [
+        2.2,
+        3.0
+      ],
+      "mood": "haohung",
+      "guide": "Tạo tò mò từ vỏ hộp như Tuấn Ngọc đây! oBMx_XR4bBY ('Đố bạn trong hộp có gì?')"
+    },
+    {
+      "role": "item_detail",
+      "type": "talk",
+      "dur_range": [
+        2.5,
+        3.2
+      ],
+      "mood": "nhonhe",
+      "guide": "Đưa từng chi tiết/chất liệu sát camera, nêu độ hoàn thiện và đường may/cổng nối"
+    },
+    {
+      "role": "key_highlight",
+      "type": "talk",
+      "dur_range": [
+        2.5,
+        3.2
+      ],
+      "mood": "haohung",
+      "guide": "Điểm sáng quan trọng nhất của sản phẩm (1-2 thông số từ facts, như 100W/chất vải dày)"
+    },
+    {
+      "role": "deal_cta",
+      "type": "talk",
+      "dur_range": [
+        2.1,
+        2.8
+      ],
+      "mood": "chot",
+      "guide": "Mời kiểm phân loại, size/màu và mã ưu đãi hiện có ở giỏ góc trái"
+    }
+  ],
+  "cta_note": "Gắn nhãn/tên món rõ ở phụ đề như oBMx_XR4bBY & 4G5q-LEcg_E, chốt gọn về giỏ trái.",
+  "style_notes": [
+    "Học từ oBMx_XR4bBY (ASL 5,35s) & 4G5q-LEcg_E (Shopee Haul): vào hộp ngay giây 0-2",
+    "Phù hợp Shopee Video & phiên livestream săn mã"
+  ],
+  "avoid": [
+    "Không dính watermark nền tảng khác khi đăng Shopee",
+    "Không bịa mức giảm giá cố định khi người bán chưa xác nhận"
+  ],
+  "source_refs": [
+    "yt-obmx_xr4bby",
+    "yt-4g5q-lecg_e"
+  ]
+}

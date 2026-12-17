@@ -17,7 +17,7 @@ def seed(data_root=None) -> list[str]:
     """-> danh sách file (đường dẫn tương đối, dấu /) vừa chép vào data_root."""
     src, dst = _src(), Path(data_root or paths.DATA_ROOT)
     added = []
-    for f in sorted(p for p in src.rglob("*") if p.is_file() and p.suffix == ".json"):
+    for f in sorted(p for p in src.rglob("*") if p.is_file() and p.suffix in (".json", ".ogg")):
         rel = f.relative_to(src)
         out = dst / rel
         if out.exists():

@@ -1,6 +1,6 @@
 /** Luật đi bước và đường dẫn hash. Thuần, không đụng DOM. */
 export const STEPS = ["1", "2", "3a", "3b", "4", "5"];
-export const ROUTES = ["home", "products", "videos", "settings", "doctor", "chars", "setup", "new"];
+export const ROUTES = ["home", "products", "videos", "library", "settings", "doctor", "chars", "setup", "new"];
 
 /** Sản phẩm đã lưu còn khớp mã đang làm ở ① (s1.id)? Đổi lựa chọn/mã sau khi lưu thì không còn khớp. */
 export function productSaved(state = {}) {

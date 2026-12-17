@@ -12,7 +12,7 @@
   --navon:#FFFFFF; --sh:0 6px 20px rgba(255,79,129,.12);
   --slot:#FFE7D6; --track:#F1E4DA; --dim:rgba(43,27,46,.45);
   --talkbg:#EEEAFE; --talkfg:#4B37C6; --actbg:#FFE3EC; --actfg:#A3123F;
-  --insbg:#F3EEE9; --insfg:#5E4F55; --libbg:#DDF7EF; --libfg:#0E6B54; --code:#FFF3EC;
+  --insbg:#F3EEE9; --insfg:#5E4F55; --libbg:#DDF7EF; --libfg:#0E6B54; --brollbg:#DDF7EF; --brollfg:#0E6B54; --code:#FFF3EC;
   --focus:#8B7CF6;
 }
 :root[data-theme="toi"] {
@@ -24,7 +24,7 @@
   --navon:#2E2552; --sh:0 8px 30px rgba(0,0,0,.35);
   --slot:#2E2552; --track:#3A2F63; --dim:rgba(5,3,12,.6);
   --talkbg:#23305A; --talkfg:#8FD8FF; --actbg:#4A1E3A; --actfg:#FF9CC0;
-  --insbg:#2E2552; --insfg:#C9C1EA; --libbg:#1F3B2A; --libfg:#B6F36A; --code:#17122B;
+  --insbg:#2E2552; --insfg:#C9C1EA; --libbg:#1F3B2A; --libfg:#B6F36A; --brollbg:#1F3B2A; --brollfg:#B6F36A; --code:#17122B;
 }
 
 * { box-sizing: border-box; }
@@ -173,6 +173,26 @@ table.list tr.hl { outline: 3px solid var(--pri); outline-offset: -3px; backgrou
 .sticky-save { position: sticky; bottom: 0; padding: 12px 0 4px; margin-top: 8px; background: var(--surf); border-top: 1px solid var(--line); z-index: 5; }
 .doc-ok-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
 .doc-ok-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--surf2); font-size: 14px; font-weight: 700; }
+
+/* cửa sổ hẹp (< 1000 px): thu thanh bên thành cột icon gọn */
+@media (max-width: 1000px) {
+  .side { width: 72px; padding: 14px 8px; align-items: center; }
+  .side .logo { padding: 4px 0 14px; justify-content: center; }
+  .side .brand-txt, .side .nav .grow, .side #app-ver { display: none; }
+  .side .nav { width: 48px; padding: 0; justify-content: center; position: relative; }
+  .side .nav .badge { position: absolute; top: 2px; right: 2px; min-width: 18px; padding: 1px 5px; font-size: 10px; }
+  .page { padding: 20px 16px 32px; }
+}
+
+/* Studio Render v2: Inline 9:16 Player + Safe-Zone SVG + Subtitles Preview */
+.player-frame { position: relative; aspect-ratio: 9/16; background: #141418; border: 2px solid var(--line); border-radius: 14px; overflow: hidden; flex: 0 0 auto; }
+.player-frame video, .player-frame img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.sz-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+.sub-sim { position: absolute; z-index: 2; padding: 4px 8px; border-radius: 8px; background: rgba(12,10,16,.72); color: #fff; font: 800 12px/1.3 "Segoe UI","Nunito",sans-serif; text-align: center; pointer-events: none; text-shadow: 0 1px 3px #000; }
+.sub-sim b { color: #FFE03C; }
+.sz-bar { display: flex; flex-wrap: wrap; gap: 4px; }
+.sz-btn { border: 1px solid var(--line); background: var(--surf); color: var(--ink2); border-radius: 999px; padding: 4px 10px; font: 700 11px "Nunito",sans-serif; cursor: pointer; }
+.sz-btn[aria-pressed="true"] { border-color: var(--pri); background: var(--surf2); color: var(--ink); font-weight: 800; }
 
 /* thuộc tính hidden thắng mọi display của .col/.row */
 [hidden] { display: none !important; }

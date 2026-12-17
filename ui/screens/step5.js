@@ -5,12 +5,13 @@ import { loadImage } from "../lib/img.js";
 import { barPct, etaText, minutesText, shotStates, statusLine } from "../lib/renderfmt.js";
 import * as pf from "../lib/policyfmt.js";
 import { PACES, applyPace, paceNote, paceOf, viewAfterPace } from "../lib/pacefmt.js";
+import { SAFE_ZONE_MODES, safeZoneOverlayHtml } from "../lib/safezone.js";
 import { newS3 } from "./step3a.js";
 import { fmtElapsed } from "../format.js";
 import { esc } from "../esc.js";
 
-const TYPE_LABEL = { talk: "talk", action: "action", insert: "insert", library: "dùng lại thư viện" };
-const TYPE_ORDER = ["talk", "action", "insert", "library"];
+const TYPE_LABEL = { talk: "talk", action: "action", insert: "insert", library: "dùng lại thư viện", broll: "B-roll sản phẩm" };
+const TYPE_ORDER = ["talk", "action", "insert", "library", "broll"];
 const CHIP_SYM = { done: "✓", reused: "↺", running: "…", todo: "·" };
 const CHIP_CLS = { done: "chip ok", reused: "chip ok", running: "chip warn", todo: "chip" };
 const PRE_STYLE = "margin:0;padding:12px;border-radius:12px;background:var(--code);max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere";
@@ -46,6 +47,18 @@ export async function render(ctx, wiz) {
   let pace = "vua";         // nhịp ghép của shots.json (thiếu = vua)
   let paceErr = "";         // lỗi đổi nhịp gần nhất
   let paceBusy = false;     // đang gọi set_pace
+  let renderOpts = { resolution: "1080p", shot_mode: "one_shot", hero_keyframe: "", action_preset: "", subtitle_style: "karaoke", safe_zone: "tiktok_shop", bgm: "", bgm_vol: 0.18, sku_pip: false, fast_draft: false, interp: "auto", encoder: "auto" };
+  let heroPoses = [];
+  let actionPresets = [];
+  let bgmList = [];
+  let encoderLabel = "libx264";
+  let optsBusy = false;
+  let optsErr = "";
+  let szPreview = "tiktok_shop";
+  let playingShot = null;   // null = video chính/nháp | "s1".. = clip từng cảnh
+  let draftBusy = false;
+  let draftUrl = null;
+  let draftErr = "";
 
   // ---------- khung chung ----------
   // khối Policy (chỉ có ở màn "xong")
@@ -152,6 +165,194 @@ export async function render(ctx, wiz) {
     redrawPace();
   }
 
+  // ---------- cài đặt chất lượng, karaoke, safe-zone, BGM, nháp nhanh ----------
+  async function saveRenderOpts(patch) {
+    if (optsBusy || view === "running") return;
+    const prev = { ...renderOpts };
+    renderOpts = { ...renderOpts, ...patch };
+    optsBusy = true;
+    optsErr = "";
+    if (patch.safe_zone) szPreview = patch.safe_zone;
+    redrawRenderOpts();
+    let r;
+    try { r = await api.set_render_opts(vid, renderOpts); }
+    catch (e) { r = { error: { message: String((e && e.message) || e) } }; }
+    optsBusy = false;
+    if (!wiz.main.isConnected) return;
+    if (!r || r.error) {
+      renderOpts = prev;
+      optsErr = (r && r.error && r.error.message) || "Không lưu được cài đặt hậu kỳ.";
+      redrawRenderOpts();
+      return;
+    }
+    renderOpts = r.render_opts || renderOpts;
+    if (view === "done") {
+      ctx.state.render = { vid, done: false };
+      wiz.refresh();
+      await loadPreflight();
+      return;
+    }
+    redrawRenderOpts();
+  }
+
+  function redrawRenderOpts() {
+    for (const el of [...body.querySelectorAll(".ropts-group")]) el.replaceWith(renderOptsGroup());
+  }
+
+  function renderOptsGroup() {
+    const locked = view === "running" || optsBusy;
+    const sel = (id, label, items, val, key) => h("div", {},
+      h("label", { class: "lbl", htmlFor: id }, label),
+      h("select", { id, disabled: locked, onchange: (e) => saveRenderOpts({ [key]: e.target.value }) },
+        items.map((x) => h("option", { value: x.v, selected: x.v === val }, x.l))));
+    const resSel = sel("ro-res", "Độ phân giải", [
+      { v: "1080p", l: "1080×1920 (Full HD — nét SKU & chữ)" },
+      { v: "720p", l: "720×1280 (Chuẩn nhẹ)" },
+    ], renderOpts.resolution, "resolution");
+    const modeSel = sel("ro-mode", "Chế độ nối cảnh", [
+      { v: "one_shot", l: "Liền mạch 1-shot (không nhảy góc — khuyên dùng)" },
+      { v: "multi_cut", l: "Nhiều góc cảnh (cắt ghép theo storyboard)" },
+    ], renderOpts.shot_mode || "one_shot", "shot_mode");
+    const heroItems = [{ v: "", l: "Tự động (ưu tiên cầm sản phẩm)" }, ...(heroPoses || []).map((k) => ({ v: k, l: k }))];
+    const isOneShot = (renderOpts.shot_mode || "one_shot") === "one_shot";
+    const heroSel = isOneShot
+      ? sel("ro-hero", "Khung hình 1-shot", heroItems, renderOpts.hero_keyframe || "", "hero_keyframe")
+      : null;
+    const actPresetItems = [{ v: "", l: "Tự nhiên theo lời nói" }, ...(actionPresets || []).map((a) => ({ v: a.id, l: `${a.label || a.id} (${a.id})` }))];
+    const actPresetSel = isOneShot
+      ? sel("ro-action", "Cử chỉ nhấn 1-shot", actPresetItems, renderOpts.action_preset || "", "action_preset")
+      : null;
+    const subSel = sel("ro-sub", "Phụ đề burn-in", [
+      { v: "karaoke", l: "Karaoke nổi từng từ (ASS)" },
+      { v: "static", l: "Tĩnh từng câu (ASS)" },
+      { v: "off", l: "Tắt phụ đề" },
+    ], renderOpts.subtitle_style, "subtitle_style");
+    const szSel = sel("ro-sz", "Vùng an toàn chữ", [
+      { v: "tiktok_shop", l: "TikTok Shop (trên giỏ hàng ~50%)" },
+      { v: "tiktok_std", l: "TikTok chuẩn (~35% đáy)" },
+      { v: "reels", l: "Reels / Shorts (~28% đáy)" },
+    ], renderOpts.safe_zone, "safe_zone");
+    const bgmItems = [{ v: "", l: "(Không nhạc nền)" }, ...(bgmList || []).map((b) => ({ v: b.id, l: b.name }))];
+    const bgmSel = sel("ro-bgm", "Nhạc nền BGM (auto-ducking)", bgmItems, renderOpts.bgm || "", "bgm");
+
+    const volPct = Math.round((Number(renderOpts.bgm_vol) || 0) * 100);
+    const volRange = h("input", {
+      type: "range", id: "ro-vol", min: "0", max: "40", step: "2", value: String(volPct), disabled: locked || !renderOpts.bgm,
+      onchange: (e) => saveRenderOpts({ bgm_vol: Number(e.target.value) / 100 }),
+    });
+    const pipChk = h("input", {
+      type: "checkbox", checked: !!renderOpts.sku_pip, disabled: locked,
+      onchange: (e) => saveRenderOpts({ sku_pip: e.target.checked }),
+    });
+    const fastChk = h("input", {
+      type: "checkbox", checked: !!renderOpts.fast_draft, disabled: locked,
+      onchange: (e) => saveRenderOpts({ fast_draft: e.target.checked }),
+    });
+
+    return h("fieldset", { class: "col ropts-group", style: "gap:10px;border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0;background:var(--surf2)" },
+      h("div", { class: "row wrap", style: "justify-content:space-between;align-items:center" },
+        h("legend", { class: "lbl", style: "padding:0;margin:0" }, "Chất lượng, Phụ đề & Nhạc nền"),
+        h("div", { class: "row", style: "gap:6px" },
+          (renderOpts.shot_mode || "one_shot") === "one_shot" ? h("span", { class: "chip ok" }, "1-Shot liền mạch") : null,
+          h("span", { class: `chip ${encoderLabel === "h264_nvenc" ? "ok" : ""}` }, encoderLabel === "h264_nvenc" ? "GPU NVENC" : "CPU x264"),
+          h("span", { class: "chip" }, "RIFE GPU / Fast"))),
+      h("div", { class: "grid", style: "grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px" },
+        resSel, modeSel, heroSel, actPresetSel, subSel, szSel, bgmSel),
+      h("div", { class: "row wrap", style: "gap:16px;align-items:center" },
+        h("label", { class: "row", style: "gap:8px;align-items:center" },
+          h("span", { class: "faint" }, `Âm lượng BGM (${volPct}%):`), volRange),
+        h("label", { class: "row", style: "gap:6px;align-items:center;cursor:pointer" }, pipChk, "Phủ ảnh SKU góc trên trái (tuỳ chọn)"),
+        h("label", { class: "row", style: "gap:6px;align-items:center;cursor:pointer" }, fastChk, "Nháp nhanh (1 seed · 4 bước)")),
+      optsErr ? h("div", { class: "alert", role: "alert" }, optsErr) : null);
+  }
+
+  async function onFastDraft() {
+    if (draftBusy || view === "running") return;
+    draftBusy = true;
+    draftErr = "";
+    if (view === "preflight") drawPreflight();
+    else if (view === "done" && last) showDone(last);
+    let r;
+    try { r = await api.preview_draft_video(vid); }
+    catch (e) { r = { error: { message: String((e && e.message) || e) } }; }
+    draftBusy = false;
+    if (!wiz.main.isConnected) return;
+    if (!r || r.error) {
+      draftErr = (r && r.error && r.error.message) || "Không tạo được bản nháp nhanh.";
+    } else {
+      draftUrl = r.url;
+      playingShot = "__draft__";
+      ctx.toast(`Đã dựng bản nháp nhanh (${r.seconds}s)`);
+    }
+    if (view === "preflight") drawPreflight();
+    else if (view === "done" && last) showDone(last);
+  }
+
+  function playerBox(st, widthPx = 232) {
+    const shotUrls = (st && st.shot_urls) || {};
+    const mainUrl = (st && st.inline_video_url) || null;
+    const dUrl = draftUrl || (st && st.draft_video_url) || null;
+    let activeUrl = mainUrl || dUrl;
+    let playingLabel = mainUrl ? "Video đầy đủ" : (dUrl ? "Bản nháp nhanh" : "");
+    if (playingShot === "__draft__" && dUrl) {
+      activeUrl = dUrl;
+      playingLabel = "Bản nháp nhanh (720p)";
+    } else if (playingShot && shotUrls[playingShot]) {
+      activeUrl = shotUrls[playingShot];
+      playingLabel = `Cảnh ${playingShot}`;
+    }
+
+    const frame = h("div", { class: "player-frame", style: `width:${widthPx}px;max-width:100%` });
+    if (activeUrl) {
+      frame.append(h("video", {
+        src: activeUrl, controls: true, playsinline: true, preload: "metadata",
+        style: "width:100%;height:100%;object-fit:contain;display:block",
+      }));
+    } else {
+      const slot = h("div", { class: "slot", style: "width:100%;height:100%;border-radius:0" }, "⑤");
+      loadPoster(slot);
+      frame.append(slot);
+    }
+    const szHost = h("div", {});
+    szHost.innerHTML = safeZoneOverlayHtml(szPreview);
+    frame.append(szHost);
+
+    const szBar = h("div", { class: "sz-bar", role: "group", "aria-label": "Vùng an toàn trên video" },
+      SAFE_ZONE_MODES.map((m) => h("button", {
+        type: "button", class: "sz-btn", "aria-pressed": szPreview === m.id ? "true" : "false",
+        onclick: () => { szPreview = m.id; if (view === "done" && last) showDone(last); else if (view === "preflight") drawPreflight(); },
+      }, m.label)));
+
+    const shotBtns = [];
+    const sIds = Object.keys(shotUrls);
+    if (sIds.length) {
+      if (mainUrl) {
+        shotBtns.push(h("button", {
+          type: "button", class: "sz-btn", "aria-pressed": !playingShot ? "true" : "false",
+          onclick: () => { playingShot = null; if (view === "done" && last) showDone(last); else drawPreflight(); },
+        }, "Full"));
+      }
+      if (dUrl) {
+        shotBtns.push(h("button", {
+          type: "button", class: "sz-btn", "aria-pressed": playingShot === "__draft__" ? "true" : "false",
+          onclick: () => { playingShot = "__draft__"; if (view === "done" && last) showDone(last); else drawPreflight(); },
+        }, "Nháp"));
+      }
+      for (const sid of sIds) {
+        shotBtns.push(h("button", {
+          type: "button", class: "sz-btn", "aria-pressed": playingShot === sid ? "true" : "false",
+          onclick: () => { playingShot = sid; if (view === "done" && last) showDone(last); else drawPreflight(); },
+        }, `✓ ${sid}`));
+      }
+    }
+
+    return h("div", { class: "col", style: `gap:8px;width:${widthPx}px;max-width:100%;flex:none` },
+      frame,
+      playingLabel ? h("span", { class: "faint" }, `Đang phát: ${playingLabel}`) : null,
+      szBar,
+      shotBtns.length ? h("div", { class: "sz-bar", "aria-label": "Xem riêng từng cảnh" }, shotBtns) : null);
+  }
+
   // ---------- nạp trạng thái ----------
   async function loadStatus() {
     let st;
@@ -161,6 +362,12 @@ export async function render(ctx, wiz) {
     if (st.error) { showFatal(st.error.message); return; }
     last = st;
     if (st.pace) pace = paceOf({ pace: st.pace });
+    if (st.render_opts) { renderOpts = st.render_opts; szPreview = st.render_opts.safe_zone || szPreview; }
+    if (Array.isArray(st.hero_poses)) heroPoses = st.hero_poses;
+    if (Array.isArray(st.action_presets)) actionPresets = st.action_presets;
+    if (st.bgm_list) bgmList = st.bgm_list;
+    if (st.encoder) encoderLabel = st.encoder;
+    if (st.draft_video_url && !draftUrl) draftUrl = st.draft_video_url;
     // đã xong nhưng shots.json bị sửa sau đó → chưa coi là xong, về preflight để hỏi "chỉ cảnh đã đổi"
     ctx.state.render = { vid, done: isDone(st) };
     wiz.refresh();
@@ -171,7 +378,7 @@ export async function render(ctx, wiz) {
   // shots.json sửa sau đó thì chưa coi là xong
   function isDone(st) {
     if (st.changed && st.changed.length) return false;
-    if (st.pace_changed) return false;   // mp4 ráp ở nhịp cũ → về preflight, Render chạy "all" (chỉ ráp lại)
+    if (st.pace_changed || st.render_opts_changed) return false;   // mp4 ráp ở nhịp/hậu kỳ cũ → về preflight, Render chạy "all" (chỉ ráp lại)
     // idle + mp4 chỉ coi là xong khi không có dấu vết lần render dở (progress trống hoặc đã ở bước done)
     const clean = !st.progress || st.progress.stage === "done";
     return st.state === "done" || (st.state === "idle" && !!st.mp4 && !st.interrupted && clean && !pendingStartAt);
@@ -272,12 +479,16 @@ export async function render(ctx, wiz) {
   // ---------- (d) xong ----------
   function showDone(st) {
     reset("done");
-    const poster = h("div", { class: "slot", style: "width:220px;max-width:100%;aspect-ratio:9/16;border-radius:14px;overflow:hidden;flex:0 0 auto" }, "⑤");
-    loadPoster(poster);
+    const playerCol = playerBox(st, 240);
 
     const exportBtn = h("button", { type: "button", class: "btn-ghost", onclick: onExport }, "Xuất video");
     exportBtn.hidden = true;   // chỉ hiện khi settings đã có export_dir
     loadExportBtn(exportBtn);
+
+    const draftBtn = h("button", { type: "button", class: "btn-ghost", disabled: draftBusy, onclick: onFastDraft },
+      draftBusy ? "Đang dựng nháp…" : "Xem nháp nhanh (0s GPU)");
+    const saveActBtn = h("button", { type: "button", class: "btn-ghost", id: "save-action-btn", onclick: () => openPromoteActionDialog(st) },
+      "Lưu cảnh vào Kho Action");
 
     const capText = st.caption || "";
     const capEl = h("pre", { class: "mono", style: PRE_STYLE }, capText || "Chưa có caption.txt.");
@@ -297,20 +508,22 @@ export async function render(ctx, wiz) {
 
     body.append(h("div", { class: "card col", style: "gap:16px" },
       h("div", { class: "row wrap", style: "gap:18px;align-items:flex-start" },
-        poster,
+        playerCol,
         h("div", { class: "col grow", style: "gap:12px;min-width:260px" },
           h("div", { class: "row wrap", style: "gap:10px;align-items:center" },
             h("h2", {}, "Video đã xong"), headChipEl),
           st.mp4 ? h("p", { class: "mono muted", style: "margin:0;overflow-wrap:anywhere" }, st.mp4) : null,
           h("div", { class: "row wrap", style: "gap:8px;align-items:center" },
-            h("button", { type: "button", class: "btn", onclick: () => api.open_video(vid) }, "Mở bằng trình phát"),
+            h("button", { type: "button", class: "btn", onclick: () => api.open_video(vid) }, "Mở bằng trình phát ngoài"),
             h("button", { type: "button", class: "btn-ghost", onclick: () => api.open_folder(vid) }, "Mở thư mục"),
             exportBtn,
+            draftBtn,
+            saveActBtn,
             h("button", { type: "button", class: "btn-ghost", onclick: onRerender }, "Render lại")),
+          draftErr ? h("div", { class: "alert", role: "alert" }, draftErr) : null,
           noteEl,
           paceGroup(),
-          h("p", { class: "faint", style: "margin:0" },
-            "App không nhúng được video (WebView2 chặn file://) — mở bằng trình phát ngoài."),
+          renderOptsGroup(),
           h("p", { style: "margin:0;font-weight:700" }, "Nhớ bật “Nội dung do AI tạo” khi đăng."))),
       ),
       polBox,
@@ -784,6 +997,42 @@ export async function render(ctx, wiz) {
     }
   }
 
+  function openPromoteActionDialog(st) {
+    const shotIds = (order || []).map((o) => o.id).filter(Boolean);
+    const listIds = shotIds.length ? [...shotIds, "one_shot"] : ["s1", "one_shot"];
+    const ov = ctx.dialog(`<div role="dialog" aria-labelledby="pa-h" class="card col" style="max-width:500px;width:calc(100% - 32px)">
+      <h2 id="pa-h">Lưu cảnh vào Kho Action (tái dùng 0s GPU)</h2>
+      <p class="faint">Cắt đoạn clip từ video đã render lưu vào thư viện để lần sau gắn cho video khác mà không render GPU lại.</p>
+      <div id="pa-err" class="alert" role="alert" hidden></div>
+      <div class="grid" style="grid-template-columns:1fr 1fr;gap:10px">
+        <div><label class="lbl" for="pa-shot">Chọn cảnh</label>
+          <select id="pa-shot">${listIds.map((id) => `<option value="${esc(id)}">${esc(id)}</option>`).join("")}</select></div>
+        <div><label class="lbl" for="pa-key">Mã Action (slug)</label><input id="pa-key" type="text" placeholder="vd: hold_smile_saved"></div>
+      </div>
+      <div><label class="lbl" for="pa-label">Tên tiếng Việt</label><input id="pa-label" type="text" placeholder="vd: Cầm máy sấy cười tự nhiên"></div>
+      <label class="row" style="gap:8px;align-items:center"><input type="checkbox" id="pa-shared"> Lưu làm clip dùng chung mọi sản phẩm</label>
+      <div class="row" style="justify-content:flex-end;gap:8px">
+        <button type="button" class="btn-ghost" id="pa-no">Hủy</button>
+        <button type="button" class="btn" id="pa-ok">Lưu vào Kho</button>
+      </div>
+    </div>`);
+    ov.querySelector("#pa-no").onclick = () => ctx.closeDialog();
+    ov.querySelector("#pa-ok").onclick = async () => {
+      const btn = ov.querySelector("#pa-ok"), err = ov.querySelector("#pa-err");
+      const shotId = ov.querySelector("#pa-shot").value;
+      const key = ov.querySelector("#pa-key").value.trim();
+      const label = ov.querySelector("#pa-label").value.trim();
+      const shared = ov.querySelector("#pa-shared").checked;
+      btn.disabled = true; err.hidden = true;
+      try {
+        const res = await api.promote_shot_to_library(vid, shotId, key, label || null, null, shared, null);
+        if (res && res.error) { err.textContent = res.error.message; err.hidden = false; return; }
+        ctx.closeDialog();
+        ctx.toast(`Đã lưu clip "${res.action?.id || key}" vào Kho Action.`);
+      } finally { btn.disabled = false; }
+    };
+  }
+
   async function onRerender() {
     const yes = await ask(ctx, {
       title: "Video cũ sẽ thành .bak.mp4",
@@ -816,6 +1065,12 @@ export async function render(ctx, wiz) {
     if (p.error) { showFatal(p.error.message); return; }
     pre = p;
     if (p.pace) pace = paceOf({ pace: p.pace });
+    if (p.render_opts) { renderOpts = p.render_opts; szPreview = p.render_opts.safe_zone || szPreview; }
+    if (Array.isArray(p.hero_poses)) heroPoses = p.hero_poses;
+    if (Array.isArray(p.action_presets)) actionPresets = p.action_presets;
+    if (p.bgm_list) bgmList = p.bgm_list;
+    if (p.encoder) encoderLabel = p.encoder;
+    if (p.draft_video_url && !draftUrl) draftUrl = p.draft_video_url;
     drawPreflight();
   }
 
@@ -833,24 +1088,33 @@ export async function render(ctx, wiz) {
     const est = p.estimate_min != null
       ? `khoảng ${minutesText(p.estimate_min)} (ước tính)`
       : "chưa ước tính được thời gian";
-    const runBtn = h("button", { type: "button", class: "btn run-btn", disabled: !p.ok || paceBusy, onclick: onRenderClick }, "Render");
+    const runBtn = h("button", { type: "button", class: "btn run-btn", disabled: !p.ok || paceBusy || optsBusy, onclick: onRenderClick }, "Render");
+    const draftBtn = h("button", { type: "button", class: "btn-ghost", disabled: draftBusy, onclick: onFastDraft },
+      draftBusy ? "Đang dựng nháp…" : "Xem nháp nhanh (0s GPU)");
+    const saveActBtn = h("button", { type: "button", class: "btn-ghost", id: "save-action-btn", onclick: () => openPromoteActionDialog(st) },
+      "Lưu cảnh vào Kho Action");
+    const hasPreview = !!(p.inline_video_url || p.draft_video_url || draftUrl);
 
     body.append(h("div", { class: "card col", style: "gap:16px" },
-      h("div", { class: "col", style: "gap:4px;min-width:0" },
-        h("h2", {}, "Sẵn sàng render"),
-        h("p", { class: "muted", style: "margin:0" }, [vid, ctx.state.product].filter(Boolean).join(" · ")),
-        h("p", { class: "faint", style: "margin:0" }, tallyText(order)),
-        h("p", { style: "margin:0;font-weight:700" }, est),
-        p.estimate_note ? h("p", { class: "faint", style: "margin:0" }, p.estimate_note) : null),
+      h("div", { class: "row wrap", style: "gap:18px;align-items:flex-start" },
+        hasPreview ? playerBox({ inline_video_url: p.inline_video_url, draft_video_url: p.draft_video_url, shot_urls: (last && last.shot_urls) || {} }, 200) : null,
+        h("div", { class: "col grow", style: "gap:8px;min-width:260px" },
+          h("h2", {}, "Sẵn sàng render"),
+          h("p", { class: "muted", style: "margin:0" }, [vid, ctx.state.product].filter(Boolean).join(" · ")),
+          h("p", { class: "faint", style: "margin:0" }, tallyText(order)),
+          h("p", { style: "margin:0;font-weight:700" }, est),
+          p.estimate_note ? h("p", { class: "faint", style: "margin:0" }, p.estimate_note) : null)),
       p.ok ? null : h("div", { class: "alert warn", role: "alert" }, "Còn mục cần sửa trước khi render."),
       last && last.interrupted
         ? h("p", { class: "faint", style: "margin:0" }, "Lần render trước dừng giữa chừng — bấm Render để làm tiếp phần còn thiếu.")
         : null,
       preErr ? h("div", { class: "alert", role: "alert" }, preErr) : null,
+      draftErr ? h("div", { class: "alert", role: "alert" }, draftErr) : null,
       paceGroup(),
+      renderOptsGroup(),
       h("h3", {}, "Kiểm tra trước khi render"),
       checks,
-      h("div", { class: "row wrap", style: "gap:8px;align-items:center" }, runBtn, logBtn())));
+      h("div", { class: "row wrap", style: "gap:8px;align-items:center" }, runBtn, draftBtn, logBtn())));
     note(p.ok ? "Sẵn sàng render." : "Còn mục cần sửa trước khi render.");
   }
 

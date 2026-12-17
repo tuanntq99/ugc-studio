@@ -7,7 +7,9 @@ Luôn kèm comfy_idle_watch.py chạy nền: ComfyUI rảnh 15 phút thì dỡ m
 """
 import argparse
 import atexit
+import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -16,11 +18,14 @@ import sys
 import time
 import urllib.request
 
+import bgm
+import broll_render
 import cfg
 import moods
 import pace
 import validate_shots
-from assets import fill, keyframe_path, pose_text
+import word_align
+from assets import fill, keyframe_path, pose_text, poses
 from gen_talk import duration, speech_span, trim
 from progress import Progress
 
@@ -29,7 +34,8 @@ ROOT = cfg.data_root()
 COMFY = cfg.comfy_url()
 COMFY_DIR = cfg.comfy_dir()
 COMFY_ARGS = (["-u", "main.py", "--listen", "127.0.0.1", "--port", str(cfg.comfy_port())]
-              + (["--use-sage-attention"] if cfg.comfy_sage() else []) + ["--fast", "fp16_accumulation"])
+              + (["--use-sage-attention"] if cfg.comfy_sage() else [])
+              + ["--fast", "fp16_accumulation", "--disable-pinned-memory"])
 VOX_PY = cfg.vox_py()
 WHISPER_PY = cfg.whisper_py()
 VO_AT = 0.15          # giọng đọc vào sau đầu cảnh
@@ -101,7 +107,7 @@ def comfy_stop(p: subprocess.Popen) -> None:
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
 
 
-def voices(v: dict, char: dict, work: str, pr: "Progress | None" = None) -> None:
+def voices(v: dict, char: dict, work: str, pr: "Progress | None" = None, *, fast_draft: bool = False) -> None:
     """Giọng chạy một lô cho mọi câu thiếu, nên tiến độ chỉ có mốc đầu lô / kiểm chữ, không theo từng câu."""
     pr = pr or Progress(None)
     vdir = os.path.join(work, "voice")
@@ -122,9 +128,10 @@ def voices(v: dict, char: dict, work: str, pr: "Progress | None" = None) -> None
     vc = char["voice"]
     if vc.get("pick") == "emotion":
         vc = {**vc, "pick": "lively"}  # pick_voice chọn bản như lively
-    print(f"Giọng: {len(todo)} câu x 3 seed (VoxCPM2)", flush=True)
+    seeds = ["1"] if fast_draft else ["1", "2", "3"]
+    print(f"Giọng: {len(todo)} câu x {len(seeds)} seed (VoxCPM2)", flush=True)
     run([VOX_PY, "-I", "gen_voice.py", "--ref-wav", rel(vc["ref_wav"]), "--ref-text", vc["ref_text"],
-         "--batch", batch, "--out-dir", vdir, "--seeds", "1", "2", "3", "--no-clone"], os.path.join(work, "log_voice.txt"))
+         "--batch", batch, "--out-dir", vdir, "--seeds", *seeds, "--no-clone"], os.path.join(work, "log_voice.txt"))
     print("Kiểm chữ (Whisper)", flush=True)
     pr.update(stage="voice", message="kiểm chữ giọng đọc")
     out = run([WHISPER_PY, "-I", "pick_voice.py", "--batch", batch, "--dir", vdir, "--style", vc.get("pick", "lively"),
@@ -200,6 +207,130 @@ def write_caption(cap_path: str, v: dict, prod: dict) -> None:
         f.write("\n".join(lines))
 
 
+def _sha1_file(path: str) -> str:
+    h = hashlib.sha1()
+    with open(path, "rb") as f:
+        while chunk := f.read(65536):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _sha1_json(obj) -> str:
+    return hashlib.sha1(json.dumps(obj, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def pick_hero_keyframe(v: dict, char: dict, opts: dict | None = None) -> str:
+    """Chọn 1 khung đầu đẹp nhất (ưu tiên cầm sản phẩm, góc trung/cận vừa) để dựng 1-shot liền mạch."""
+    pose_map = poses()
+
+    def exists_pose(name: str | None) -> bool:
+        if not name or name not in pose_map:
+            return False
+        return os.path.isfile(rel(keyframe(v, char, name)[0]))
+
+    wanted = opts.get("hero_keyframe") if isinstance(opts, dict) else None
+    if isinstance(wanted, str) and exists_pose(wanted.strip()):
+        return wanted.strip()
+
+    shot_poses = [s.get("keyframe") for s in v.get("shots", []) if s.get("keyframe")]
+    for p in shot_poses:
+        if exists_pose(p) and pose_map[p].get("product") and "closeup" not in p:
+            return p
+    for p in shot_poses:
+        if exists_pose(p):
+            return p
+    for p in ("vanity_hold_bottle", "both_hands", "table_hands", "angle_side", *pose_map.keys()):
+        if exists_pose(p):
+            return p
+    raise SystemExit("Không tìm thấy khung đầu hợp lệ cho chế độ 1-shot.")
+
+
+def stitch_one_shot_voice(v: dict, work: str, pk: str) -> tuple[str, float, list[dict]]:
+    """Nối các câu lời đã tạo thành 1 track audio liền mạch với khoảng nghỉ tự nhiên."""
+    sdir = os.path.join(work, "shots")
+    os.makedirs(sdir, exist_ok=True)
+    spoken = [
+        s for s in v.get("shots", [])
+        if os.path.isfile(os.path.join(work, "voice", f"{s['id']}.wav"))
+        and (s.get("line") or s.get("vo") or "").strip()
+    ]
+    if not spoken:
+        raise SystemExit("Không có câu lời nào để nối 1-shot.")
+
+    segments: list[dict] = []
+    cur_t = 0.0
+    seg_wavs: list[str] = []
+    for idx, s in enumerate(spoken):
+        sid = s["id"]
+        text = (s.get("line") or s.get("vo") or "").strip()
+        src_wav = os.path.join(work, "voice", f"{sid}.wav")
+        d = duration(src_wav)
+        sb = speech_bounds(src_wav)
+        st, en = sb if sb else (0.0, d)
+        lead = 0.15 if idx == 0 else 0.03
+        tail = 0.35 if idx == len(spoken) - 1 else max(0.12, pace.GAP.get(pk, 0.25))
+        cut_st = max(0.0, st - lead)
+        cut_en = min(d, en + tail)
+        if cut_en <= cut_st:
+            cut_st, cut_en = 0.0, d
+        seg_wav = os.path.join(sdir, f"{sid}_os.wav")
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-y", "-ss", f"{cut_st:.3f}", "-to", f"{cut_en:.3f}",
+             "-i", src_wav, "-vn", "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", seg_wav],
+            check=True,
+        )
+        seg_dur = duration(seg_wav)
+        segments.append({
+            "id": sid, "type": "talk",
+            "start": round(cur_t, 3), "dur": round(seg_dur, 3),
+            "caption": text, "voice": seg_wav, "ain": 0.0, "voice_at": 0.0,
+            "direction": s.get("direction") or "",
+        })
+        seg_wavs.append(seg_wav)
+        cur_t += seg_dur
+
+    master_wav = os.path.join(work, "one_shot_voice.wav")
+    if len(seg_wavs) == 1:
+        shutil.copyfile(seg_wavs[0], master_wav)
+    else:
+        inputs = []
+        for w in seg_wavs:
+            inputs += ["-i", w]
+        fc = "".join(f"[{j}:a]" for j in range(len(seg_wavs))) + f"concat=n={len(seg_wavs)}:v=0:a=1[aout]"
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", fc,
+             "-map", "[aout]", "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", master_wav],
+            check=True,
+        )
+    return master_wav, duration(master_wav), segments
+
+
+def build_window_prompts(v: dict, loc: dict, char: dict, prod: dict, hero_pose: str,
+                         segments: list[dict], total_dur: float) -> list[str]:
+    """Tạo prompt mượt theo từng cửa sổ 81 khung (motion_frame_count=9) bám theo diễn biến câu."""
+    win, motion, fps = 81, 9, 25
+    need = math.ceil(total_dur * fps)
+    windows = 1 + max(0, math.ceil((need - win) / (win - motion)))
+    pose_desc = keyframe(v, char, hero_pose)[1].replace("{product}", prod["look"])
+    prompts = []
+    for k in range(windows):
+        t_mid = (k * (win - motion) + win * 0.5) / float(fps)
+        seg = next((s for s in segments if s["start"] <= t_mid < s["start"] + s["dur"]), None)
+        if seg is None:
+            seg = min(segments, key=lambda s: abs((s["start"] + s["dur"] * 0.5) - t_mid))
+        d_hint = (seg.get("direction") or "").strip()
+        if not d_hint:
+            if seg is segments[0]:
+                d_hint = "She opens with a warm, curious look toward the camera."
+            elif seg is segments[-1]:
+                d_hint = "She smiles brightly and gently gestures toward the lower left corner."
+        prompts.append(
+            f"{loc['prompt']} A {char['look']} {pose_desc}. {char['talk']['style']} "
+            f"Continuous single uninterrupted shot, smooth natural motion, steady framing, no cuts. {d_hint}".strip()
+        )
+    return prompts
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("shots")
@@ -232,13 +363,130 @@ def build(a: argparse.Namespace, pr: Progress) -> None:
     if comfy_up():
         comfy_watch()  # ComfyUI bật sẵn từ trước: vẫn canh để tự dỡ/tắt khi rảnh
 
-    voices(v, char, work, pr)
+    opts = v.get("render_opts") if isinstance(v.get("render_opts"), dict) else None
+    fast_draft = bool(opts and opts.get("fast_draft"))
+    enc_pref = (opts or {}).get("encoder", "auto")
+    interp_pref = (opts or {}).get("interp", "auto")
+    target_size = ([1080, 1920] if opts and opts.get("resolution") == "1080p"
+                   else [720, 1280] if opts and opts.get("resolution") == "720p"
+                   else v["size"])
+
+    voices(v, char, work, pr, fast_draft=fast_draft)
+
+    if opts and opts.get("shot_mode") == "one_shot":
+        hero_pose = pick_hero_keyframe(v, char, opts)
+        hero_img = rel(keyframe(v, char, hero_pose)[0])
+        master_wav, total_dur, segments = stitch_one_shot_voice(v, work, pace.pace_of(v))
+        pose_desc = keyframe(v, char, hero_pose)[1].replace("{product}", prod["look"])
+        preset_key = (opts.get("action_preset") or "").strip() if isinstance(opts, dict) else ""
+        preset_note = ""
+        if preset_key and preset_key in (cat.get("actions") or {}):
+            noun = next(iter((prod.get("skus") or {}).values()), {}).get("noun", "product")
+            preset_note = " " + fill(cat["actions"][preset_key]["prompt"].replace("{product}", noun), char, loc)
+        unified_prompt = (
+            f"{loc['prompt']} A {char['look']} {pose_desc}. {char['talk']['style']}{preset_note} "
+            f"Continuous single uninterrupted handheld shot, smooth natural motion, steady framing, "
+            f"product shape, color, and details stay clear and steady, warm expressive facial reactions matching the voice, no cuts."
+        ).strip()
+        n_windows = 1 + max(0, math.ceil((math.ceil(total_dur * 25) - 81) / 72))
+
+        talk_steps = 4 if fast_draft else int(char["talk"]["steps"])
+        meta = {
+            "hero_pose": hero_pose,
+            "action_preset": preset_key,
+            "hero_sha1": _sha1_file(hero_img),
+            "voice_sha1": _sha1_file(master_wav),
+            "prompt_sha1": _sha1_json(unified_prompt),
+            "steps": talk_steps,
+            "seed": int(char["talk"]["seed"]),
+            "audio_scale": float(char["talk"]["audio_scale"]),
+        }
+        clip = os.path.join(sdir, "one_shot.mp4")
+        meta_path = os.path.join(sdir, "one_shot.meta.json")
+        cached = False
+        if os.path.isfile(clip) and os.path.isfile(meta_path):
+            try:
+                with open(meta_path, encoding="utf-8") as mf:
+                    cached = (json.load(mf) == meta)
+            except (OSError, ValueError):
+                cached = False
+
+        pr.update(stage="render", step=1, total=1, shot="one_shot", type="talk",
+                  message="dùng lại cảnh 1-shot có sẵn" if cached else "đang render 1-shot liền mạch")
+        started = None
+        if not cached:
+            if not comfy_up():
+                started = comfy_start(os.path.join(work, "log_comfy.txt"))
+            print(f"[1-shot] hero={hero_pose}, {n_windows} cửa sổ ({total_dur:.2f}s)", flush=True)
+            run([
+                sys.executable, "gen_talk.py",
+                "--image", hero_img, "--audio", master_wav,
+                "--prompt", unified_prompt,
+                "--seed", str(meta["seed"]), "--steps", str(talk_steps),
+                "--audio-scale", str(meta["audio_scale"]),
+                "--encoder", enc_pref, "--out", clip,
+            ], os.path.join(work, "log_one_shot.txt"))
+            with open(meta_path, "w", encoding="utf-8") as mf:
+                json.dump(meta, mf, ensure_ascii=False, indent=1)
+        if started is not None and a.keep_comfy:
+            atexit.unregister(comfy_stop)
+
+        actual_dur = min(duration(clip), total_dur)
+        if opts.get("subtitle_style", "karaoke") == "karaoke":
+            wjobs = [
+                {
+                    "id": seg["id"], "wav": seg["voice"], "text": seg.get("caption") or "",
+                    "clip_start": seg["start"], "clip_dur": seg["dur"],
+                    "ain": 0.0, "voice_at": 0.0,
+                }
+                for seg in segments if (seg.get("caption") or "").strip()
+            ]
+            wmap = word_align.align_timeline_words(wjobs, whisper_py=WHISPER_PY, cache_dir=work)
+            for seg in segments:
+                if seg["id"] in wmap:
+                    seg["words"] = wmap[seg["id"]]
+
+        tl_extra: dict = {"render_opts": opts}
+        if opts.get("bgm"):
+            bp = bgm.resolve_bgm(opts["bgm"], ROOT)
+            if bp:
+                tl_extra["bgm_path"] = str(bp)
+        if opts.get("sku_pip"):
+            skus = prod.get("skus") or {}
+            first_sku = next(iter(skus.values()), None)
+            if isinstance(first_sku, dict) and first_sku.get("ref") and os.path.isfile(rel(first_sku["ref"])):
+                pip_out = os.path.join(work, "overlay", "sku_pip.png")
+                broll_render.build_pip_card(rel(first_sku["ref"]), pip_out, canvas_w=int(target_size[0]))
+                tl_extra["sku_pip_png"] = pip_out
+
+        tl_shots = [{
+            "id": "one_shot", "type": "talk", "video": clip,
+            "start": 0.0, "dur": round(actual_dur, 3),
+            "voice": master_wav, "voice_at": 0.0, "vin": 0.0, "ain": 0.0, "caption": "",
+        }]
+        with open(os.path.join(work, "timeline.json"), "w", encoding="utf-8") as f:
+            json.dump({"size": target_size, "overlays": v.get("overlays", []),
+                       "shots": tl_shots, "captions": segments, **tl_extra}, f, ensure_ascii=False, indent=1)
+
+        import assemble
+        out = os.path.join(vdir, f"{v['id']}.mp4")
+        pr.update(stage="assemble", shot=None, type=None, message="Đang dựng video 1-shot")
+        assemble.assemble(work, rel(char["voice"]["roomtone"]), out)
+        cap = os.path.join(vdir, "caption.txt")
+        if not os.path.exists(cap):
+            write_caption(cap, v, prod)
+        pr.done()
+        for seg in segments:
+            print(f"  {seg['start']:5.1f}–{seg['start'] + seg['dur']:5.1f} {seg['id']} 1-shot")
+        print(f"Khi đăng: dán {os.path.relpath(cap, ROOT)} vào mô tả và bật 'Nội dung do AI tạo'.")
+        print(f"Tổng thời gian: {(time.time() - t0) / 60:.1f} phút")
+        return
 
     started = None
     info = {}
-    # talk trước (giữ bản vá InfiniteTalk trong bộ nhớ), rồi action/library, insert không cần GPU
+    # talk trước (giữ bản vá InfiniteTalk trong bộ nhớ), rồi action/library, insert/broll không cần GPU
     # (ugc_studio/render.py pipeline_order phải giữ đúng thứ tự này: step của tiến độ đếm theo nó)
-    order = sorted(v["shots"], key=lambda s: {"talk": 0, "action": 1, "library": 1, "insert": 2}[s["type"]])
+    order = sorted(v["shots"], key=lambda s: {"talk": 0, "action": 1, "library": 1, "insert": 2, "broll": 2}[s["type"]])
     for i, s in enumerate(order, 1):
         sid, typ = s["id"], s["type"]
         clip = os.path.join(sdir, f"{sid}.mp4")
@@ -250,11 +498,12 @@ def build(a: argparse.Namespace, pr: Progress) -> None:
             if not os.path.exists(clip):
                 if started is None and not comfy_up():
                     started = comfy_start(os.path.join(work, "log_comfy.txt"))
+                talk_steps = 4 if fast_draft else int(char["talk"]["steps"])
                 print(f"[{sid}] talk: {s['line']}", flush=True)
                 run([sys.executable, "gen_talk.py", "--image", rel(keyframe(v, char, s["keyframe"])[0]), "--audio", voice,
                      "--trim-silence", "--prompt", talk_prompt(v, loc, char, prod, s), "--seed", str(char["talk"]["seed"]),
-                     "--steps", str(char["talk"]["steps"]), "--audio-scale", str(char["talk"]["audio_scale"]),
-                     "--out", clip], os.path.join(work, f"log_{sid}.txt"))
+                     "--steps", str(talk_steps), "--audio-scale", str(char["talk"]["audio_scale"]),
+                     "--encoder", enc_pref, "--out", clip], os.path.join(work, f"log_{sid}.txt"))
                 subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", clip, "-vn", "-ac", "1", vo_wav], check=True)
             info[sid] = {"dur": duration(clip), "voice": vo_wav, "voice_at": 0.0}
             pr.update(message="xong cảnh")
@@ -272,7 +521,20 @@ def build(a: argparse.Namespace, pr: Progress) -> None:
         if not os.path.exists(clip):
             if typ == "insert":
                 print(f"[{sid}] insert {s['ref']} {dur}s", flush=True)
-                insert_clip(prod, s, dur, v["size"], clip)
+                insert_clip(prod, s, dur, target_size, clip)
+            elif typ == "broll":
+                br_key = s.get("broll")
+                if br_key and (prod.get("broll") or {}).get(br_key):
+                    src_rel = prod["broll"][br_key]["video"]
+                    print(f"[{sid}] broll clip {br_key} {dur}s", flush=True)
+                    broll_render.render_broll_clip(rel(src_rel), dur, target_size, clip, encoder=enc_pref)
+                else:
+                    skus = prod.get("skus") or {}
+                    sku_key = s.get("sku") or next(iter(skus))
+                    sku_rel = skus[sku_key]["ref"]
+                    print(f"[{sid}] broll sku {sku_key} {dur}s", flush=True)
+                    broll_render.render_sku_showcase(rel(sku_rel), dur, target_size, clip,
+                                                     move=s.get("move", "zoom_in"), encoder=enc_pref)
             else:
                 lib = rel(lib_path(v["char"], v["location"], v["product"], s["action"], cat)) if typ == "library" else None
                 if lib and os.path.exists(lib) and duration(lib) >= dur - 0.05:
@@ -284,7 +546,8 @@ def build(a: argparse.Namespace, pr: Progress) -> None:
                     print(f"[{sid}] {typ} {s['action']} {dur}s", flush=True)
                     run([sys.executable, "gen_action.py", "--image", rel(keyframe(v, char, s["keyframe"])[0]),
                          "--prompt", action_prompt(v, loc, char, prod, cat, s), "--seconds", str(min(ACTION_MAX, dur + 0.2)),
-                         "--seed", str(char["action"]["seed"]), "--out", clip], os.path.join(work, f"log_{sid}.txt"))
+                         "--seed", str(char["action"]["seed"]), "--interp", interp_pref, "--encoder", enc_pref,
+                         "--out", clip], os.path.join(work, f"log_{sid}.txt"))
                     if lib:
                         os.makedirs(os.path.dirname(lib), exist_ok=True)
                         shutil.copy(clip, lib)
@@ -309,8 +572,40 @@ def build(a: argparse.Namespace, pr: Progress) -> None:
                       "dur": round(i["dur"], 3), "voice": i["voice"], "voice_at": i["voice_at"],
                       "vin": round(i["vin"], 3), "ain": round(i["ain"], 3), "caption": s.get("line") or s.get("vo")})
         t += i["dur"]
+
+    # Word-level alignment cho karaoke ASS
+    if opts and opts.get("subtitle_style", "karaoke") == "karaoke":
+        wjobs = [
+            {
+                "id": sh["id"], "wav": sh["voice"], "text": sh.get("caption") or "",
+                "clip_start": sh["start"], "clip_dur": sh["dur"],
+                "ain": sh["ain"], "voice_at": sh["voice_at"],
+            }
+            for sh in shots if (sh.get("caption") or "").strip()
+        ]
+        wmap = word_align.align_timeline_words(wjobs, whisper_py=WHISPER_PY, cache_dir=work)
+        for sh in shots:
+            if sh["id"] in wmap:
+                sh["words"] = wmap[sh["id"]]
+
+    # Chuẩn bị thẻ SKU PiP + BGM nếu có trong render_opts
+    tl_extra: dict = {}
+    if opts is not None:
+        tl_extra["render_opts"] = opts
+        if opts.get("bgm"):
+            bp = bgm.resolve_bgm(opts["bgm"], ROOT)
+            if bp:
+                tl_extra["bgm_path"] = str(bp)
+        if opts.get("sku_pip"):
+            skus = prod.get("skus") or {}
+            first_sku = next(iter(skus.values()), None)
+            if isinstance(first_sku, dict) and first_sku.get("ref") and os.path.isfile(rel(first_sku["ref"])):
+                pip_out = os.path.join(work, "overlay", "sku_pip.png")
+                broll_render.build_pip_card(rel(first_sku["ref"]), pip_out, canvas_w=int(target_size[0]))
+                tl_extra["sku_pip_png"] = pip_out
+
     with open(os.path.join(work, "timeline.json"), "w", encoding="utf-8") as f:
-        json.dump({"size": v["size"], "overlays": v.get("overlays", []), "shots": shots}, f, ensure_ascii=False, indent=1)
+        json.dump({"size": target_size, "overlays": v.get("overlays", []), "shots": shots, **tl_extra}, f, ensure_ascii=False, indent=1)
 
     import assemble
     out = os.path.join(vdir, f"{v['id']}.mp4")

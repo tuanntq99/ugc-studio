@@ -2,15 +2,25 @@
 from . import voices
 
 MOVES = ["zoom_in", "zoom_out", "pan", "hold"]
-TYPES = ["talk", "action", "insert", "library"]
+TYPES = ["talk", "action", "insert", "library", "broll"]
 
 
 def shot(ctx: dict) -> dict:
     poses = [p["name"] for p in ctx.get("poses") or []]
     actions = [a["name"] for a in ctx.get("actions") or []]
-    refs = list((ctx.get("product") or {}).get("refs") or [])
+    prod = ctx.get("product") or {}
+    refs = list(prod.get("refs") or [])
+    brolls = list(prod.get("broll") or [])
+    skus = list(prod.get("skus") or [])
     allow_insert = ctx.get("allow_insert") is not False and bool(refs)
-    types = [t for t in TYPES if (t != "insert" or allow_insert) and (t not in ("action", "library") or actions)]
+    allow_sku_broll = ctx.get("allow_sku_broll") is not False
+    allow_broll = bool(brolls) or (allow_sku_broll and bool(skus))
+    types = [
+        t for t in TYPES
+        if (t != "insert" or allow_insert)
+        and (t != "broll" or allow_broll)
+        and (t not in ("action", "library") or actions)
+    ]
     props: dict = {
         "id": {"type": "string"},
         "type": {"enum": types or ["talk"]},
@@ -28,6 +38,11 @@ def shot(ctx: dict) -> dict:
         props["action"] = {"enum": actions}
     if allow_insert:
         props["ref"] = {"enum": refs}
+    if brolls:
+        props["broll"] = {"enum": brolls}
+    if skus:
+        props["sku"] = {"enum": skus}
+    if allow_insert or allow_broll:
         props["move"] = {"enum": MOVES}
     return {
         "type": "object",
@@ -96,3 +111,23 @@ def angles(n: int = 3) -> dict:
         "est_s": {"type": "number"},
     }, ["title", "hook", "outline", "why", "est_s"])
     return _obj({"angles": {"type": "array", "minItems": 2, "maxItems": max(2, min(3, n)), "items": ang}}, ["angles"])
+
+
+def pattern() -> dict:
+    """JSON schema cho Claude tổng hợp công thức kịch bản Tầng 2 từ nhiều video mẫu."""
+    beat = _obj({
+        "role": {"type": "string"},
+        "type": {"enum": ["talk", "action", "library"]},
+        "dur_range": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number", "minimum": 1.0, "maximum": 6.0}},
+        "mood": {"enum": ["hoi", "haohung", "nhonhe", "chot"]},
+        "guide": {"type": "string"},
+    }, ["role", "type", "dur_range", "mood", "guide"])
+    return _obj({
+        "name": {"type": "string"},
+        "categories": _strs(),
+        "pace_hint": {"enum": ["vua", "gon", "sat"]},
+        "hooks": {"type": "array", "minItems": 1, "maxItems": 6, "items": {"type": "string"}},
+        "beats": {"type": "array", "minItems": 3, "maxItems": 8, "items": beat},
+        "style_notes": _strs(),
+        "avoid": _strs(),
+    }, ["name", "categories", "pace_hint", "hooks", "beats", "style_notes", "avoid"])

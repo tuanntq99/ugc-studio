@@ -6,6 +6,7 @@ import * as home from "./screens/home.js";
 import * as products from "./screens/products.js";
 import * as productDetail from "./screens/product_detail.js";
 import * as videos from "./screens/videos.js";
+import * as library from "./screens/library.js";
 import * as settings from "./screens/settings.js";
 import * as doctor from "./screens/doctor.js";
 import * as chars from "./screens/chars.js";
@@ -80,7 +81,7 @@ function draftHtml() {
 
 function nav(route, cur, icon, label, extra = "") {
   const c = cur === route ? ' aria-current="page"' : "";
-  return `<a class="nav" href="#${route}"${c}>${ico(icon)}<span class="grow">${label}</span>${extra}</a>`;
+  return `<a class="nav" href="#${route}" title="${esc(label)}"${c}>${ico(icon)}<span class="grow">${label}</span>${extra}</a>`;
 }
 
 function shell(route) {
@@ -88,10 +89,11 @@ function shell(route) {
   const cur = route === "new" ? "videos" : route;
   root.innerHTML = `
   <nav class="side" aria-label="Chính">
-    <a class="logo" href="#home"><i aria-hidden="true">U</i>UGC Studio</a>
+    <a class="logo" href="#home" title="UGC Studio"><i aria-hidden="true">U</i><span class="brand-txt">UGC Studio</span></a>
     ${nav("home", cur, "home", "Trang chủ")}
     ${nav("products", cur, "box", "Sản phẩm")}
     ${nav("videos", cur, "video", "Video")}
+    ${nav("library", cur, "book", "Kho Kịch Bản &amp; Action")}
     ${nav("chars", cur, "user", "Nhân vật &amp; Giọng")}
     <div class="spacer"></div>
     <button type="button" class="nav comfy" id="comfy-light" aria-haspopup="dialog">${lightHtml()}</button>
@@ -216,7 +218,7 @@ async function route() {
   window.scrollTo(0, 0);
   if (r === "new") { wizardFrame(main, step); return; }
   if (r === "products" && id) { await productDetail.render(ctx, main, id); return; }
-  const screens = { home, products, videos, settings, doctor, chars, setup };
+  const screens = { home, products, videos, library, settings, doctor, chars, setup };
   if (screens[r]) { await screens[r].render(ctx, main); return; }
   const page = document.createElement("div");
   page.className = "page";

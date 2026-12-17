@@ -3,7 +3,8 @@ import json
 import re
 from pathlib import Path
 
-from . import paths, patterns, store
+from . import paths, patterns, schemas, store
+from .claude_bridge import BridgeError, run_json
 
 KEY_RE = re.compile(r"^[a-z0-9]+(?:[-_][a-z0-9]+)*$")
 SRT_BLOCK = re.compile(
@@ -176,4 +177,59 @@ def draft_pattern_from_refs(slugs: list[str], pid: str, name: str, *, category: 
         "source_refs": [_slug(s) for s in slugs],
     }
     return patterns.validate_pattern(draft, pid=pid)
+
+
+def synthesize_pattern_with_claude(
+    slugs: list[str],
+    pid: str,
+    name: str,
+    *,
+    category: str = "chung",
+    root=None,
+    bridge=None,
+) -> dict:
+    """Nhờ Claude tổng hợp cấu trúc & văn phong từ 1..15 ref.json -> kiểm duyệt bắt buộc qua validate_pattern."""
+    root = _root(root)
+    if not isinstance(slugs, list) or not slugs:
+        raise ValueError("Cần chọn ít nhất 1 video mẫu trong analysis/refs/")
+    if len(slugs) > 15:
+        raise ValueError("Chỉ tổng hợp tối đa 15 video mẫu mỗi lần")
+    clean_slugs, summaries = [], []
+    for sl in slugs:
+        sl = _slug(sl, "video mẫu")
+        p = root / "analysis" / "refs" / sl / "ref.json"
+        if not p.is_file():
+            raise ValueError(f"Không tìm thấy dữ liệu tham chiếu '{sl}'")
+        d = json.loads(p.read_text(encoding="utf-8"))
+        clean_slugs.append(sl)
+        shots = [
+            f"{s.get('index', '?')}. [{s.get('role', 'body')}, {s.get('dur', 2.5)}s, {s.get('syllables_per_s', 0)} âm/s]: {(s.get('text') or '')[:90]}"
+            for s in (d.get("shots") or [])[:12]
+        ]
+        summaries.append(f"Mẫu `{sl}` (ngành={d.get('category', 'chung')}, tổng={d.get('duration_s', 0)}s):\n" + "\n".join(shots))
+
+    system = (
+        "Bạn phân tích nhiều video review TikTok tham chiếu để rút ra MỘT công thức kịch bản tái sử dụng.\n"
+        "LUẬT BẮT BUỘC:\n"
+        "- TUYỆT ĐỐI KHÔNG đưa trải nghiệm cá nhân, lời chứng thực giả ('mình đã dùng thấy', 'xài xong thấy', 'cam kết khỏi', 'trị dứt điểm').\n"
+        "- Mọi hook dùng placeholder chung như [tên sản phẩm], [vấn đề trên facts], [thông số trên nhãn].\n"
+        "- Chuỗi beats 4–7 nhịp, dur_range mỗi nhịp trong 2.0–3.5s, tổng prompt công thức phải gọn dưới 1800 ký tự.\n"
+    )
+    prompt = (
+        f"Ngành mục tiêu: {category.strip() or 'chung'}\n"
+        f"Tên công thức mong muốn: {name.strip() or pid}\n\n"
+        + "\n\n".join(summaries)
+        + "\n\nRút ra công thức JSON chung hiệu quả nhất."
+    )
+    fn = bridge or run_json
+    r = fn(prompt, schemas.pattern(), system=system, tools=())
+    if not r.ok or not isinstance(r.data, dict):
+        raise BridgeError(r.kind, message=None, detail=r.error)
+    raw = {
+        **r.data,
+        "id": pid,
+        "name": (name.strip() or r.data.get("name") or pid)[:120],
+        "source_refs": clean_slugs,
+    }
+    return patterns.validate_pattern(raw, pid=pid)
 

@@ -1,108 +1,420 @@
 {
- "note": "Hành động mẫu cho cảnh action/library. {product} được thay bằng product.look. Trạng thái: tested = đã render thử đạt. Clip library không có {product} dùng chung mọi sản phẩm (chars/<c>/library/<loc>/<tên>.mp4, khung đầu 'free'); có {product} thì lưu riêng theo sản phẩm (chars/<c>/library/<loc>/<sản phẩm>/<tên>.mp4). Render sẵn: scripts/build_library.py. Đại từ viết bằng chỗ giữ {Sub}/{sub}/{pos}/{Pos} (char.json identity.pronouns), thay ở scripts/assets.fill.",
- "actions": {
-  "raise": {
-   "type": "action",
-   "max_s": 5,
-   "status": "tested",
-   "sample": "demo/action_raise.mp4",
-   "prompt": "{Sub} slowly brings the {product} closer to the camera with the label facing the lens, smiles warmly, then holds it steady."
+  "note": "Hành động mẫu cho cảnh action/library và gợi ý cử chỉ 1-shot. {product} được thay bằng product.look/noun. Clip library không có {product} dùng chung mọi sản phẩm (chars/<c>/library/<loc>/<tên>.mp4); có {product} lưu riêng theo sản phẩm (chars/<c>/library/<loc>/<sản phẩm>/<tên>.mp4).",
+  "actions": {
+    "raise": {
+      "type": "action",
+      "max_s": 5,
+      "status": "tested",
+      "label": "Đưa sản phẩm sát ống kính",
+      "category": "handheld",
+      "one_shot_ok": true,
+      "tags": [
+        "hook",
+        "close-up"
+      ],
+      "prompt": "{Sub} slowly brings the {product} closer to the camera with the label facing the lens, smiles warmly, then holds it steady.",
+      "sample": "demo/action_raise.mp4",
+      "note": "Quan sát thật từ x8OlZAv0zlA (t=16s) & x5psjuIhgOw (t=6.2s): đưa sản phẩm sát ống kính."
+    },
+    "point": {
+      "type": "action",
+      "max_s": 5,
+      "status": "tested",
+      "label": "Chỉ tay vào nhãn sản phẩm",
+      "category": "handheld",
+      "one_shot_ok": true,
+      "tags": [
+        "label",
+        "proof"
+      ],
+      "prompt": "{Sub} holds the {product} steady in one hand and taps the label twice with the index finger of {pos} other hand, smiling at the camera.",
+      "sample": "demo/action_point.mp4"
+    },
+    "open": {
+      "type": "action",
+      "max_s": 5,
+      "status": "tested",
+      "label": "Mở / vặn nắp cận cảnh",
+      "category": "product_motion",
+      "one_shot_ok": false,
+      "tags": [
+        "unboxing",
+        "demo"
+      ],
+      "prompt": "{Sub} twists the cap off the {product} with {pos} other hand, looks inside and smiles at the camera.",
+      "sample": "demo/action_open.mp4"
+    },
+    "cheek_smile": {
+      "type": "library",
+      "max_s": 5,
+      "status": "tested",
+      "label": "Cầm sản phẩm & chạm má cười",
+      "category": "handheld",
+      "one_shot_ok": true,
+      "tags": [
+        "skincare",
+        "reaction"
+      ],
+      "prompt": "Still holding the {product} low in one hand, {sub} gently touches {pos} cheek with the fingertips of {pos} other hand and smiles happily at the camera, a small delighted head tilt.",
+      "sample": "chars/linh/library/vanity/sac-ngoc-khang/cheek_smile.mp4"
+    },
+    "nod_wink": {
+      "type": "library",
+      "max_s": 5,
+      "status": "new",
+      "label": "Cầm sản phẩm gật đầu nháy mắt",
+      "category": "handheld",
+      "one_shot_ok": true,
+      "tags": [
+        "cta",
+        "friendly"
+      ],
+      "prompt": "{Sub} nods at the camera with a confident smile and gives a playful wink, holding the {product} near {pos} shoulder."
+    },
+    "smile_nod": {
+      "type": "library",
+      "max_s": 5,
+      "status": "tested",
+      "label": "Cười ấm áp & gật đầu đồng tình",
+      "category": "expression",
+      "one_shot_ok": true,
+      "tags": [
+        "shared",
+        "reaction"
+      ],
+      "prompt": "{Sub} looks into the camera and nods twice with a warm, confident smile.",
+      "keyframe": "free",
+      "sample": "chars/linh/library/vanity/smile_nod.mp4"
+    },
+    "wow": {
+      "type": "library",
+      "max_s": 5,
+      "status": "tested",
+      "label": "Ngạc nhiên thích thú (Wow)",
+      "category": "expression",
+      "one_shot_ok": true,
+      "tags": [
+        "shared",
+        "hook"
+      ],
+      "prompt": "{Pos} eyebrows rise and {pos} eyes widen in delighted surprise, {sub} covers {pos} mouth with one hand, then lowers it and smiles happily.",
+      "keyframe": "free",
+      "sample": "chars/linh/library/vanity/wow.mp4",
+      "note": "Quan sát thật từ sKNP0URoFrM (t=2.2s) & oBMx_XR4bBY (t=4s): ngạc nhiên mở nắp hộp/tình huống."
+    },
+    "cheek_touch": {
+      "type": "library",
+      "max_s": 5,
+      "status": "tested",
+      "label": "Chạm nhẹ lên má (skincare)",
+      "category": "expression",
+      "one_shot_ok": true,
+      "tags": [
+        "shared",
+        "skincare"
+      ],
+      "prompt": "{Sub} raises one hand and gently pats {pos} cheek with {pos} fingertips, smiling happily with a small head tilt.",
+      "keyframe": "free",
+      "sample": "chars/linh/library/vanity/cheek_touch.mp4"
+    },
+    "wave": {
+      "type": "library",
+      "max_s": 5,
+      "status": "tested",
+      "label": "Vẫy tay chào mở màn",
+      "category": "expression",
+      "one_shot_ok": true,
+      "tags": [
+        "shared",
+        "greeting"
+      ],
+      "prompt": "{Sub} raises one hand and waves hello at the camera with a bright smile.",
+      "keyframe": "free",
+      "sample": "chars/linh/library/vanity/wave.mp4"
+    },
+    "finger_heart": {
+      "type": "library",
+      "max_s": 5,
+      "status": "review",
+      "label": "Bắn tim nhỏ trước ống kính",
+      "category": "expression",
+      "one_shot_ok": true,
+      "tags": [
+        "shared",
+        "cta"
+      ],
+      "prompt": "{Sub} raises one hand next to {pos} face and makes a small finger heart with {pos} thumb and index finger, smiling sweetly.",
+      "keyframe": "free",
+      "sample": "chars/linh/library/vanity/finger_heart.mp4",
+      "note": "Bản seed 7 ra dáng tay giống ký hiệu OK hơn bắn tim; xem lại hoặc render seed khác."
+    },
+    "thumbs_up": {
+      "type": "library",
+      "max_s": 5,
+      "status": "tested",
+      "label": "Giơ ngón cái đồng ý",
+      "category": "expression",
+      "one_shot_ok": true,
+      "tags": [
+        "shared",
+        "approval"
+      ],
+      "prompt": "{Sub} raises one hand and gives the camera a thumbs up, nodding with a big smile.",
+      "keyframe": "free",
+      "sample": "chars/linh/library/vanity/thumbs_up.mp4"
+    },
+    "think": {
+      "type": "library",
+      "max_s": 5,
+      "status": "tested",
+      "label": "Suy nghĩ / đặt câu hỏi hook",
+      "category": "expression",
+      "one_shot_ok": true,
+      "tags": [
+        "shared",
+        "hook"
+      ],
+      "prompt": "{Sub} tilts {pos} head and rests {pos} index finger on {pos} chin as if thinking, then smiles and nods.",
+      "keyframe": "free",
+      "sample": "chars/linh/library/vanity/think.mp4"
+    },
+    "hair_tuck": {
+      "type": "library",
+      "max_s": 5,
+      "status": "tested",
+      "label": "Vén tóc tự nhiên",
+      "category": "expression",
+      "one_shot_ok": true,
+      "tags": [
+        "shared",
+        "natural"
+      ],
+      "prompt": "{Sub} tucks a strand of hair behind {pos} ear with one hand and gives a shy, happy smile.",
+      "keyframe": "free",
+      "sample": "chars/linh/library/vanity/hair_tuck.mp4"
+    },
+    "rotate_show": {
+      "type": "action",
+      "max_s": 4,
+      "status": "new",
+      "label": "Xoay chậm khoe thân & nhãn",
+      "category": "handheld",
+      "one_shot_ok": true,
+      "tags": [
+        "1-shot",
+        "demo"
+      ],
+      "prompt": "{Sub} holds the {product} upright at chest height and slowly rotates it slightly with fingers to show its shape and front details clearly."
+    },
+    "tap_pack": {
+      "type": "action",
+      "max_s": 2,
+      "status": "new",
+      "label": "Gõ nhẹ ngón tay lên vỏ hộp",
+      "category": "handheld",
+      "one_shot_ok": true,
+      "tags": [
+        "hook",
+        "asmr",
+        "1-shot"
+      ],
+      "prompt": "{Sub} holds the {product} steadily in one hand and lightly taps the packaging twice with the index fingernail of {pos} other hand."
+    },
+    "palm_scale": {
+      "type": "action",
+      "max_s": 3,
+      "status": "new",
+      "label": "So kích thước bằng lòng bàn tay",
+      "category": "handheld",
+      "one_shot_ok": true,
+      "tags": [
+        "compact",
+        "scale"
+      ],
+      "prompt": "{Sub} holds the compact {product} clearly on an open palm facing the camera and tilts {pos} hand gently to show its portable size."
+    },
+    "press_test": {
+      "type": "action",
+      "max_s": 4,
+      "status": "new",
+      "label": "Bấm nút bật / test công suất",
+      "category": "product_motion",
+      "one_shot_ok": true,
+      "tags": [
+        "appliance",
+        "tech",
+        "demo"
+      ],
+      "prompt": "{Sub} holds the {product} comfortably and presses the button on the handle with {pos} thumb, tilting the head slightly as it operates smoothly.",
+      "note": "Quan sát thật từ sKNP0URoFrM (t=6-10s): bấm giữ tay nắm vận hành thiết bị."
+    },
+    "shake_check": {
+      "type": "action",
+      "max_s": 3,
+      "status": "new",
+      "label": "Lắc nhẹ hộp/chai kiểm tra",
+      "category": "handheld",
+      "one_shot_ok": true,
+      "tags": [
+        "supplement",
+        "skincare"
+      ],
+      "prompt": "{Sub} holds the {product} firmly at chest level and gives two small controlled shakes while nodding naturally to the camera.",
+      "note": "Quan sát thật từ x8OlZAv0zlA (t=15-18s): lắc đều serum 2 lớp trước khi xịt."
+    },
+    "swatch_hand": {
+      "type": "action",
+      "max_s": 4,
+      "status": "new",
+      "label": "Thoa chất lên mu bàn tay",
+      "category": "product_motion",
+      "one_shot_ok": false,
+      "tags": [
+        "skincare",
+        "texture"
+      ],
+      "prompt": "{Sub} gently swipes two fingers across the back of {pos} opposite hand to blend the texture of the {product} cleanly into the skin.",
+      "note": "Quan sát thật từ Làm Đẹp TV amHrHAD8qWQ (t=36-40s): macro xoa kem trên mu bàn tay."
+    },
+    "fabric_stretch": {
+      "type": "action",
+      "max_s": 3,
+      "status": "new",
+      "label": "Kéo nhẹ kiểm tra chất vải",
+      "category": "product_motion",
+      "one_shot_ok": false,
+      "tags": [
+        "fashion",
+        "fabric"
+      ],
+      "prompt": "{Sub} pinches the fabric of the {product} with both hands and stretches it gently closer to the lens to show softness and recovery."
+    },
+    "set_table": {
+      "type": "action",
+      "max_s": 3,
+      "status": "new",
+      "label": "Đặt sản phẩm dứt khoát lên bàn",
+      "category": "tabletop",
+      "one_shot_ok": false,
+      "tags": [
+        "tabletop",
+        "transition"
+      ],
+      "prompt": "{Sub} lowers the {product} smoothly and sets it upright on {surface} in front of {pos}, framing it cleanly."
+    },
+    "count_three": {
+      "type": "library",
+      "max_s": 3,
+      "status": "new",
+      "label": "Giơ ngón tay đếm 1-2-3",
+      "category": "expression",
+      "one_shot_ok": true,
+      "tags": [
+        "shared",
+        "3-reasons"
+      ],
+      "prompt": "{Sub} raises {pos} free hand and smoothly counts one-two-three with {pos} fingers while speaking warmly to the camera.",
+      "keyframe": "free",
+      "note": "Quan sát thật từ amHrHAD8qWQ (t=24-32s): giơ ngón trỏ đếm 'Thứ nhất / Thứ hai / Thứ ba'."
+    },
+    "cta_point_left": {
+      "type": "action",
+      "max_s": 3,
+      "status": "winner",
+      "label": "Chỉ ngón tay xuống giỏ góc trái",
+      "category": "handheld",
+      "one_shot_ok": true,
+      "tags": [
+        "cta",
+        "1-shot",
+        "tiktok",
+        "shopee"
+      ],
+      "prompt": "{Sub} keeps the {product} steady in one hand and points gently toward the lower left corner of the frame with {pos} other index finger, smiling warmly."
+    },
+    "mist_spray": {
+      "type": "action",
+      "max_s": 3,
+      "status": "tested",
+      "label": "Nhắm mắt xịt sương dưỡng cận mặt",
+      "category": "handheld",
+      "one_shot_ok": true,
+      "tags": [
+        "skincare",
+        "serum",
+        "mist",
+        "real-video"
+      ],
+      "prompt": "{Sub} gently closes {pos} eyes and lifts the {product} about twenty centimeters from {pos} cheek to mist smoothly, smiling serenely.",
+      "note": "Quan sát từ YT x8OlZAv0zlA (Làm Đẹp TV, t=20-32s): lắc nhẹ và xịt sương đều lên mặt."
+    },
+    "port_rotate": {
+      "type": "action",
+      "max_s": 3,
+      "status": "tested",
+      "label": "Kẹp 2 ngón xoay lộ cổng / mặt sau",
+      "category": "handheld",
+      "one_shot_ok": true,
+      "tags": [
+        "tech",
+        "unboxing",
+        "label",
+        "real-video"
+      ],
+      "prompt": "{Sub} pinches the compact {product} cleanly between thumb and fingers and tilts it toward the lens to clearly reveal the back label and ports.",
+      "note": "Quan sát từ YT oBMx_XR4bBY (t=52-108s) & ra1rPNTHKg8 (t=16-28s): xoay lộ mặt cổng sạc/Supplement Facts."
+    },
+    "dial_twist": {
+      "type": "action",
+      "max_s": 3,
+      "status": "tested",
+      "label": "Đưa tay vặn núm chỉnh trên bàn",
+      "category": "product_motion",
+      "one_shot_ok": false,
+      "tags": [
+        "appliance",
+        "kitchen",
+        "tabletop",
+        "real-video"
+      ],
+      "prompt": "A steady hand reaches smoothly onto {surface} and turns the control dial on top of the {product} a quarter turn cleanly.",
+      "note": "Quan sát từ YT TGwbDxj1acg (Gaabor, t=15-22s): đưa tay vào khung bàn bếp vặn núm điều chỉnh."
+    },
+    "pack_zip_open": {
+      "type": "action",
+      "max_s": 4,
+      "status": "tested",
+      "label": "Kéo khóa mở túi/hộp lộ lớp lót",
+      "category": "product_motion",
+      "one_shot_ok": false,
+      "tags": [
+        "unboxing",
+        "bag",
+        "demo",
+        "real-video"
+      ],
+      "prompt": "{Sub} holds the {product} steady on {surface} with one hand and slides the zipper open smoothly with the other hand to show the neat interior.",
+      "note": "Quan sát từ YT WVeOxMezCT4 (HẠNH MAI, t=6-12s): 2 tay kéo khóa mở miệng túi lộ lớp giữ nhiệt."
+    },
+    "airflow_hair": {
+      "type": "action",
+      "max_s": 4,
+      "status": "tested",
+      "label": "Bật gió thổi tóc bay mượt tự nhiên",
+      "category": "handheld",
+      "one_shot_ok": true,
+      "tags": [
+        "hair-dryer",
+        "appliance",
+        "demo",
+        "real-video"
+      ],
+      "prompt": "{Sub} holds the {product} slightly to the side at shoulder level, letting soft warm airflow gently lift and flow {pos} sleek hair while smiling brightly.",
+      "note": "Quan sát từ YT x5psjuIhgOw (CellphoneS, t=16.2s): bật máy sấy thổi tóc bay mượt trước ống kính."
+    }
   },
-  "point": {
-   "type": "action",
-   "max_s": 5,
-   "status": "tested",
-   "sample": "demo/action_point.mp4",
-   "prompt": "{Sub} holds the {product} steady in one hand and taps the label twice with the index finger of {pos} other hand, smiling at the camera."
-  },
-  "open": {
-   "type": "action",
-   "max_s": 5,
-   "status": "tested",
-   "sample": "demo/action_open.mp4",
-   "prompt": "{Sub} twists the cap off the {product} with {pos} other hand, looks inside and smiles at the camera."
-  },
-  "cheek_smile": {
-   "type": "library",
-   "max_s": 5,
-   "status": "tested",
-   "prompt": "Still holding the {product} low in one hand, {sub} gently touches {pos} cheek with the fingertips of {pos} other hand and smiles happily at the camera, a small delighted head tilt.",
-   "sample": "chars/linh/library/vanity/sac-ngoc-khang/cheek_smile.mp4"
-  },
-  "nod_wink": {
-   "type": "library",
-   "max_s": 5,
-   "status": "new",
-   "prompt": "{Sub} nods at the camera with a confident smile and gives a playful wink, holding the {product} near {pos} shoulder."
-  },
-  "smile_nod": {
-   "type": "library",
-   "max_s": 5,
-   "status": "tested",
-   "keyframe": "free",
-   "prompt": "{Sub} looks into the camera and nods twice with a warm, confident smile.",
-   "sample": "chars/linh/library/vanity/smile_nod.mp4"
-  },
-  "wow": {
-   "type": "library",
-   "max_s": 5,
-   "status": "tested",
-   "keyframe": "free",
-   "prompt": "{Pos} eyebrows rise and {pos} eyes widen in delighted surprise, {sub} covers {pos} mouth with one hand, then lowers it and smiles happily.",
-   "sample": "chars/linh/library/vanity/wow.mp4"
-  },
-  "cheek_touch": {
-   "type": "library",
-   "max_s": 5,
-   "status": "tested",
-   "keyframe": "free",
-   "prompt": "{Sub} raises one hand and gently pats {pos} cheek with {pos} fingertips, smiling happily with a small head tilt.",
-   "sample": "chars/linh/library/vanity/cheek_touch.mp4"
-  },
-  "wave": {
-   "type": "library",
-   "max_s": 5,
-   "status": "tested",
-   "keyframe": "free",
-   "prompt": "{Sub} raises one hand and waves hello at the camera with a bright smile.",
-   "sample": "chars/linh/library/vanity/wave.mp4"
-  },
-  "finger_heart": {
-   "type": "library",
-   "max_s": 5,
-   "status": "review",
-   "keyframe": "free",
-   "prompt": "{Sub} raises one hand next to {pos} face and makes a small finger heart with {pos} thumb and index finger, smiling sweetly.",
-   "sample": "chars/linh/library/vanity/finger_heart.mp4",
-   "note": "Bản seed 7 ra dáng tay giống ký hiệu OK hơn bắn tim; xem lại hoặc render seed khác."
-  },
-  "thumbs_up": {
-   "type": "library",
-   "max_s": 5,
-   "status": "tested",
-   "keyframe": "free",
-   "prompt": "{Sub} raises one hand and gives the camera a thumbs up, nodding with a big smile.",
-   "sample": "chars/linh/library/vanity/thumbs_up.mp4"
-  },
-  "think": {
-   "type": "library",
-   "max_s": 5,
-   "status": "tested",
-   "keyframe": "free",
-   "prompt": "{Sub} tilts {pos} head and rests {pos} index finger on {pos} chin as if thinking, then smiles and nods.",
-   "sample": "chars/linh/library/vanity/think.mp4"
-  },
-  "hair_tuck": {
-   "type": "library",
-   "max_s": 5,
-   "status": "tested",
-   "keyframe": "free",
-   "prompt": "{Sub} tucks a strand of hair behind {pos} ear with one hand and gives a shy, happy smile.",
-   "sample": "chars/linh/library/vanity/hair_tuck.mp4"
+  "inserts": {
+    "zoom_in": "chậm từ 100% lên 112%",
+    "pan_up": "lia từ đáy nhãn lên tên sản phẩm"
   }
- },
- "inserts": {
-  "zoom_in": "chậm từ 100% lên 112%",
-  "pan_up": "lia từ đáy nhãn lên tên sản phẩm"
- }
 }

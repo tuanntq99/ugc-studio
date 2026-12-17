@@ -23,12 +23,56 @@ import uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cfg  # noqa: E402
 
+from video_enc import video_codec_args
+
 COMFY = cfg.comfy_url()
 COMFY_OUT = cfg.comfy_out()
+_SAVE_VIDEO_CACHE: bool | None = None
 
 WAN_NEG = ("blurry, low quality, distorted face, deformed hands, extra fingers, missing fingers, four fingers, "
            "fused fingers, malformed hands, warped mouth, "
            "flicker, jitter, static frame, text, watermark, subtitles, cartoon, 3d render")
+
+
+def comfy_supports_save_video() -> bool:
+    """True nếu ComfyUI có cả CreateVideo và SaveVideo (tránh ghi hàng trăm file PNG rời)."""
+    global _SAVE_VIDEO_CACHE
+    env = (os.environ.get("UGC_COMFY_SAVE_VIDEO") or "").strip().lower()
+    if env in ("0", "false", "no", "off"):
+        return False
+    if env in ("1", "true", "yes", "on"):
+        return True
+    if _SAVE_VIDEO_CACHE is not None:
+        return _SAVE_VIDEO_CACHE
+    try:
+        with urllib.request.urlopen(COMFY + "/object_info/CreateVideo", timeout=3) as r1:
+            d1 = json.load(r1)
+        with urllib.request.urlopen(COMFY + "/object_info/SaveVideo", timeout=3) as r2:
+            d2 = json.load(r2)
+        _SAVE_VIDEO_CACHE = ("CreateVideo" in d1 and "SaveVideo" in d2)
+    except Exception:
+        _SAVE_VIDEO_CACHE = False
+    return _SAVE_VIDEO_CACHE
+
+
+def saved_video_from_history(hist: dict, prefix: str) -> str | None:
+    """Tìm file .mp4 do SaveVideo ghi trong COMFY_OUT từ history API hoặc glob prefix."""
+    outputs = (hist or {}).get("outputs") or {}
+    for node_out in outputs.values():
+        if not isinstance(node_out, dict):
+            continue
+        for key in ("videos", "images", "gifs"):
+            for item in node_out.get(key) or []:
+                if not isinstance(item, dict):
+                    continue
+                fn = item.get("filename") or ""
+                if fn.lower().endswith(".mp4"):
+                    sub = item.get("subfolder") or ""
+                    cand = os.path.join(COMFY_OUT, sub, fn) if sub else os.path.join(COMFY_OUT, fn)
+                    if os.path.isfile(cand):
+                        return cand
+    hits = sorted(glob.glob(os.path.join(COMFY_OUT, f"{prefix}_*.mp4")))
+    return hits[-1] if hits else None
 
 
 def upload(path: str) -> str:
@@ -115,13 +159,13 @@ def framepack(image_name: str, prompt: str, seconds: float, seed: int, steps: in
     }
 
 
-def to_mp4(frame_files: list[str], fps: float, out: str) -> None:
+def to_mp4(frame_files: list[str], fps: float, out: str, encoder: str = "auto") -> None:
     tmp = tempfile.mkdtemp()
     for i, f in enumerate(frame_files):
         shutil.copy(f, os.path.join(tmp, f"{i:05d}.png"))
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", str(fps), "-i", os.path.join(tmp, "%05d.png"),
-                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-movflags", "+faststart", out], check=True)
+                    *video_codec_args(encoder, crf=18), "-movflags", "+faststart", out], check=True)
     shutil.rmtree(tmp)
     print(f"-> {out} ({len(frame_files)} frames @ {fps} fps)")
 
