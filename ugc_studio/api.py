@@ -33,7 +33,7 @@ from . import chars as chars_mod
 from . import hooks as hooks_mod
 from . import models as models_mod
 from . import patterns as patterns_mod
-from . import install_cfg, pattern_ingest, setup_detect, setup_runner, storage, updater
+from . import install_cfg, pattern_ingest, setup_detect, setup_runner, storage, updater, video_ingest
 from .media_server import MediaServer
 from .claude_bridge import MESSAGES, BridgeError, BridgeResult, redact, run_json
 from .validate import check_shots
@@ -2482,6 +2482,54 @@ class Api:
             return {"deleted": patterns_mod.delete_pattern(pid)}
         except ValueError as e:
             raise ApiError("invalid", str(e))
+
+    @_safe
+    def pick_video_file(self):
+        return self._pick_one("video", ("Video mẫu (*.mp4;*.mov;*.webm;*.mkv;*.m4v)", "Mọi file (*.*)"))
+
+    @_safe
+    def analyze_video_to_library(self, source_type, value, category="chung", pid="", name="", use_claude=False):
+        st = str(source_type or "").strip().lower()
+        if st not in ("url", "file"):
+            raise ApiError("invalid", "Loại nguồn chỉ nhận 'url' hoặc 'file'")
+        try:
+            if st == "url":
+                clean_val = video_ingest.validate_video_url(str(value or ""))
+            else:
+                tok = str(value or "").strip()
+                if tok in self._audio_picked:
+                    clean_val = self._picked_path(tok, "video mẫu")
+                else:
+                    cand = Path(tok).resolve()
+                    try:
+                        cand.relative_to(Path(paths.DATA_ROOT).resolve())
+                    except ValueError:
+                        raise ApiError("invalid", "Hãy chọn file video bằng nút chọn file")
+                    clean_val = video_ingest.validate_video_file(cand)
+        except ValueError as e:
+            raise ApiError("invalid", str(e))
+
+        clean_pid = ""
+        if isinstance(pid, str) and pid.strip():
+            try:
+                clean_pid = patterns_mod._key(pid.strip(), "công thức")
+            except ValueError as e:
+                raise ApiError("invalid", str(e))
+
+        def run(cancel, progress):
+            try:
+                return video_ingest.ingest_video_source(
+                    st, clean_val,
+                    category=str(category or "chung"),
+                    pid=clean_pid,
+                    name=str(name or ""),
+                    use_claude=bool(use_claude),
+                    bridge=self._bridge(cancel) if use_claude else None,
+                    progress=progress,
+                )
+            except ValueError as e:
+                raise ApiError("invalid", str(e))
+        return {"job": self._start("learn_video", run)}
 
     @_safe
     def list_pattern_refs(self):

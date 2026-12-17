@@ -223,6 +223,7 @@ export async function render(ctx, wiz) {
       <div id="pat-ref-bar" class="card flat col" style="padding:10px;gap:8px;background:var(--surf2)">
         <div class="row wrap" style="align-items:center;gap:8px">
           <strong class="grow" style="font-size:13px">Video mẫu từ rea-video (analysis/refs/)</strong>
+          <button type="button" class="btn-ghost btn-sm" id="pat-goto-learn">Học từ Link / MP4 →</button>
           <button type="button" class="btn-ghost btn-sm" id="pat-pick-ref">+ Nạp thư mục rea-video</button>
         </div>
         <div id="pat-ref-checks" class="row wrap" style="gap:10px"></div>
@@ -337,6 +338,11 @@ export async function render(ctx, wiz) {
       ctx.toast(cnt ? `Đã khôi phục ${cnt} công thức mặc định.` : "Đủ 3 công thức mặc định rồi.");
     };
 
+    $("#pat-goto-learn").onclick = () => {
+      ctx.closeDialog();
+      ctx.state.libraryTab = "templates";
+      ctx.go("#library");
+    };
     $("#pat-pick-ref").onclick = async () => {
       if (!ctx.api.pick_rea_video_dir || !ctx.api.ingest_rea_video_token) return;
       const pk = await ctx.api.pick_rea_video_dir();
