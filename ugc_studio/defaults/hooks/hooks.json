@@ -4,8 +4,15 @@
       "id": "pain_skin_dull",
       "text": "Da xỉn màu hay thiếu ẩm? Coi kỹ bảng thành phần chính trên hộp này nha.",
       "hook_type": "pain",
-      "platforms": ["tiktok", "shopee"],
-      "categories": ["mỹ phẩm", "thực phẩm bảo vệ sức khỏe", "chăm sóc da"],
+      "platforms": [
+        "tiktok",
+        "shopee"
+      ],
+      "categories": [
+        "mỹ phẩm",
+        "thực phẩm bảo vệ sức khỏe",
+        "chăm sóc da"
+      ],
       "status": "winner",
       "visual_cue": "Nghiêng người nhẹ về ống kính, cầm sản phẩm ngang má",
       "source_note": "PAS TikTok Shop VN"
@@ -14,18 +21,32 @@
       "id": "pain_dryer_slow",
       "text": "Tóc dài sấy lâu mỏi tay? Thử xem con máy công suất lớn này coi sao.",
       "hook_type": "pain",
-      "platforms": ["tiktok", "shopee", "shorts"],
-      "categories": ["đồ gia dụng", "thiết bị cá nhân"],
+      "platforms": [
+        "tiktok",
+        "shopee",
+        "shorts"
+      ],
+      "categories": [
+        "đồ gia dụng",
+        "thiết bị cá nhân"
+      ],
       "status": "winner",
       "visual_cue": "Giơ máy sấy ngang ngực, nhướng mày hỏi nhẹ",
-      "source_note": "PAS Gia dụng"
+      "source_note": "PAS Gia dụng + x5psjuIhgOw"
     },
     {
       "id": "pain_morning_rush",
       "text": "Sáng đi làm vội không kịp chuẩn bị? Cầm món gọn nhẹ này là đủ tiện.",
       "hook_type": "pain",
-      "platforms": ["tiktok", "shopee"],
-      "categories": ["đồ gia dụng", "phụ kiện", "thời trang"],
+      "platforms": [
+        "tiktok",
+        "shopee"
+      ],
+      "categories": [
+        "đồ gia dụng",
+        "phụ kiện",
+        "thời trang"
+      ],
       "status": "tested",
       "visual_cue": "Đặt gọn sản phẩm trong lòng bàn tay hướng camera",
       "source_note": "Nỗi đau buổi sáng"
@@ -34,8 +55,14 @@
       "id": "pain_oily_cakey",
       "text": "Tới trưa là xuống tông hay bí da? Xem kỹ chất kết cấu mỏng nhẹ này nè.",
       "hook_type": "pain",
-      "platforms": ["tiktok", "shopee"],
-      "categories": ["mỹ phẩm", "chăm sóc da"],
+      "platforms": [
+        "tiktok",
+        "shopee"
+      ],
+      "categories": [
+        "mỹ phẩm",
+        "chăm sóc da"
+      ],
       "status": "tested",
       "visual_cue": "Đưa tuýp/chai lại gần ống kính cho thấy rõ kết cấu",
       "source_note": "Mỹ phẩm 1-shot"
@@ -44,18 +71,31 @@
       "id": "skeptic_hype",
       "text": "Thấy rần rần tưởng quảng cáo lố, cùng soi kỹ thông số thật trên hộp nha.",
       "hook_type": "skeptic",
-      "platforms": ["tiktok", "shorts"],
-      "categories": ["thực phẩm bảo vệ sức khỏe", "mỹ phẩm", "chung"],
+      "platforms": [
+        "tiktok",
+        "shorts"
+      ],
+      "categories": [
+        "thực phẩm bảo vệ sức khỏe",
+        "mỹ phẩm",
+        "chung"
+      ],
       "status": "winner",
       "visual_cue": "Ánh mắt tò mò, xoay mặt nhãn sản phẩm về camera",
-      "source_note": "Skeptic-to-Believer"
+      "source_note": "YT amHrHAD8qWQ (Làm Đẹp TV)"
     },
     {
       "id": "skeptic_overnight",
       "text": "Đừng mua hộp này nếu bạn nghĩ chỉ dùng đúng 1 đêm là khác hẳn nha!",
       "hook_type": "skeptic",
-      "platforms": ["tiktok", "shorts"],
-      "categories": ["thực phẩm bảo vệ sức khỏe", "mỹ phẩm"],
+      "platforms": [
+        "tiktok",
+        "shorts"
+      ],
+      "categories": [
+        "thực phẩm bảo vệ sức khỏe",
+        "mỹ phẩm"
+      ],
       "status": "winner",
       "visual_cue": "Lắc nhẹ ngón tay cảnh báo thẳng thắn, giữ sản phẩm ổn định",
       "source_note": "Gỡ rào cản quảng cáo lố"
@@ -64,8 +104,16 @@
       "id": "skeptic_sensitive",
       "text": "Ai kỹ tính hay soi kỹ thành phần trước khi mua thì dừng lại xem đúng 20 giây.",
       "hook_type": "skeptic",
-      "platforms": ["tiktok", "shorts", "shopee"],
-      "categories": ["mỹ phẩm", "thực phẩm bảo vệ sức khỏe", "chung"],
+      "platforms": [
+        "tiktok",
+        "shorts",
+        "shopee"
+      ],
+      "categories": [
+        "mỹ phẩm",
+        "thực phẩm bảo vệ sức khỏe",
+        "chung"
+      ],
       "status": "tested",
       "visual_cue": "Giơ hộp lên ngang tầm mắt, thái độ nghiêm túc thân thiện",
       "source_note": "Khách kỹ tính"
@@ -74,8 +122,14 @@
       "id": "skeptic_cheap_question",
       "text": "Ngại hàng gọn nhẹ mà công suất yếu? Soi thẳng thông số nhà sản xuất ghi nè.",
       "hook_type": "skeptic",
-      "platforms": ["tiktok", "shorts"],
-      "categories": ["đồ gia dụng", "công nghệ"],
+      "platforms": [
+        "tiktok",
+        "shorts"
+      ],
+      "categories": [
+        "đồ gia dụng",
+        "công nghệ"
+      ],
       "status": "tested",
       "visual_cue": "Gõ nhẹ ngón tay lên thân thiết bị",
       "source_note": "Gia dụng công nghệ"
@@ -84,8 +138,15 @@
       "id": "spec_rpm_watt",
       "text": "Động cơ không chổi than hơn một trăm nghìn vòng phút nằm gọn trên tay nè.",
       "hook_type": "spec_number",
-      "platforms": ["tiktok", "shopee", "shorts"],
-      "categories": ["đồ gia dụng", "công nghệ"],
+      "platforms": [
+        "tiktok",
+        "shopee",
+        "shorts"
+      ],
+      "categories": [
+        "đồ gia dụng",
+        "công nghệ"
+      ],
       "status": "winner",
       "visual_cue": "Cầm sát thiết bị, nhấn nhẹ nút chức năng",
       "source_note": "Hook con số kỹ thuật"
@@ -94,18 +155,32 @@
       "id": "spec_3_reasons",
       "text": "3 điểm ăn tiền nhất của mẫu này gói gọn trong đúng hai mươi giây nha.",
       "hook_type": "spec_number",
-      "platforms": ["tiktok", "shopee", "shorts"],
-      "categories": ["chung", "đồ gia dụng", "thực phẩm bảo vệ sức khỏe"],
+      "platforms": [
+        "tiktok",
+        "shopee",
+        "shorts"
+      ],
+      "categories": [
+        "chung",
+        "đồ gia dụng",
+        "thực phẩm bảo vệ sức khỏe"
+      ],
       "status": "winner",
       "visual_cue": "Giơ 3 ngón tay đếm nhịp cạnh sản phẩm",
-      "source_note": "Checklist 3 lý do"
+      "source_note": "YT amHrHAD8qWQ + x8OlZAv0zlA"
     },
     {
       "id": "spec_pack_count",
       "text": "Một hộp tận một trăm hai mươi viên, soi kỹ xem bên trong có gì đặc biệt.",
       "hook_type": "spec_number",
-      "platforms": ["tiktok", "shopee"],
-      "categories": ["thực phẩm bảo vệ sức khỏe", "chung"],
+      "platforms": [
+        "tiktok",
+        "shopee"
+      ],
+      "categories": [
+        "thực phẩm bảo vệ sức khỏe",
+        "chung"
+      ],
       "status": "tested",
       "visual_cue": "Gõ nhẹ 2 cái lên nhãn hộp cạnh khuôn mặt",
       "source_note": "Hook quy cách hộp"
@@ -114,8 +189,15 @@
       "id": "spec_palm_size",
       "text": "Gọn bằng đúng một bàn tay mà đủ 3 mức nhiệt, coi kỹ chi tiết thiết kế nha.",
       "hook_type": "spec_number",
-      "platforms": ["tiktok", "shorts"],
-      "categories": ["đồ gia dụng", "công nghệ", "phụ kiện"],
+      "platforms": [
+        "tiktok",
+        "shorts"
+      ],
+      "categories": [
+        "đồ gia dụng",
+        "công nghệ",
+        "phụ kiện"
+      ],
       "status": "tested",
       "visual_cue": "Đặt gọn sản phẩm lên lòng bàn tay hướng camera",
       "source_note": "Hook tỷ lệ tay"
@@ -124,8 +206,14 @@
       "id": "comment_loud",
       "text": "Có bạn hỏi máy nhỏ vầy gió có mạnh thật không? Bật thử coi ngay nè.",
       "hook_type": "comment_reply",
-      "platforms": ["tiktok", "shopee"],
-      "categories": ["đồ gia dụng", "công nghệ"],
+      "platforms": [
+        "tiktok",
+        "shopee"
+      ],
+      "categories": [
+        "đồ gia dụng",
+        "công nghệ"
+      ],
       "status": "winner",
       "visual_cue": "Nhìn thẳng camera như trả lời bạn, đưa sản phẩm ra trước",
       "source_note": "Comment-reply"
@@ -134,8 +222,14 @@
       "id": "comment_sticky",
       "text": "Nhiều bạn ngại bôi xong bị bí rít đúng không? Coi kỹ chất sản phẩm nè.",
       "hook_type": "comment_reply",
-      "platforms": ["tiktok", "shopee"],
-      "categories": ["mỹ phẩm", "chăm sóc da"],
+      "platforms": [
+        "tiktok",
+        "shopee"
+      ],
+      "categories": [
+        "mỹ phẩm",
+        "chăm sóc da"
+      ],
       "status": "tested",
       "visual_cue": "Cầm ngang má và chỉ vào phần nhãn/kết cấu",
       "source_note": "Giải tỏa lo ngại mỹ phẩm"
@@ -144,8 +238,15 @@
       "id": "comment_who_fits",
       "text": "Ai đang phân vân không biết hộp này hợp nhu cầu nào thì coi hết clip nha.",
       "hook_type": "comment_reply",
-      "platforms": ["tiktok", "shopee", "shorts"],
-      "categories": ["chung", "thực phẩm bảo vệ sức khỏe"],
+      "platforms": [
+        "tiktok",
+        "shopee",
+        "shorts"
+      ],
+      "categories": [
+        "chung",
+        "thực phẩm bảo vệ sức khỏe"
+      ],
       "status": "tested",
       "visual_cue": "Mỉm cười thân thiện, gật nhẹ đầu mở lời",
       "source_note": "Chọn đúng đối tượng"
@@ -154,8 +255,14 @@
       "id": "comment_wrinkle",
       "text": "Có bạn sợ mua áo online vải mỏng nhăn? Kéo sát ống kính kiểm chất luôn nè.",
       "hook_type": "comment_reply",
-      "platforms": ["tiktok", "shopee"],
-      "categories": ["thời trang", "phụ kiện"],
+      "platforms": [
+        "tiktok",
+        "shopee"
+      ],
+      "categories": [
+        "thời trang",
+        "phụ kiện"
+      ],
       "status": "untested",
       "visual_cue": "Kéo căng nhẹ bề mặt vải ngay trước ống kính",
       "source_note": "Thời trang chống nhăn"
@@ -164,8 +271,15 @@
       "id": "mistake_box",
       "text": "Đừng chỉ nhìn mỗi giá rẻ, mua dòng này nhớ kiểm đúng 2 thông số trên hộp.",
       "hook_type": "mistake",
-      "platforms": ["tiktok", "shorts"],
-      "categories": ["đồ gia dụng", "công nghệ", "chung"],
+      "platforms": [
+        "tiktok",
+        "shorts"
+      ],
+      "categories": [
+        "đồ gia dụng",
+        "công nghệ",
+        "chung"
+      ],
       "status": "winner",
       "visual_cue": "Chỉ nhẹ lên phần thông số trên thân/hộp sản phẩm",
       "source_note": "YouTube Shorts / Us vs Them"
@@ -174,18 +288,30 @@
       "id": "mistake_label",
       "text": "Chọn thực phẩm bổ sung đừng bỏ qua dòng chữ nhỏ phía sau nhãn hộp nha.",
       "hook_type": "mistake",
-      "platforms": ["tiktok", "shorts"],
-      "categories": ["thực phẩm bảo vệ sức khỏe", "mỹ phẩm"],
+      "platforms": [
+        "tiktok",
+        "shorts"
+      ],
+      "categories": [
+        "thực phẩm bảo vệ sức khỏe",
+        "mỹ phẩm"
+      ],
       "status": "tested",
       "visual_cue": "Xoay nhẹ thân hộp từ mặt trước sang mặt sau",
-      "source_note": "Soi nhãn thực"
+      "source_note": "YT ra1rPNTHKg8 (Soi Supplement Facts)"
     },
     {
       "id": "mistake_power",
       "text": "Vì sao nhìn bên ngoài na ná nhau mà độ bền động cơ lại chênh nhau tới vậy?",
       "hook_type": "mistake",
-      "platforms": ["shorts", "tiktok"],
-      "categories": ["đồ gia dụng", "công nghệ"],
+      "platforms": [
+        "shorts",
+        "tiktok"
+      ],
+      "categories": [
+        "đồ gia dụng",
+        "công nghệ"
+      ],
       "status": "tested",
       "visual_cue": "Đặt sản phẩm ngang cằm, ánh mắt đặt câu hỏi",
       "source_note": "Shorts Trust-first"
@@ -194,8 +320,16 @@
       "id": "mistake_size",
       "text": "Hay chọn nhầm dung tích hay công suất? Coi đúng mẹo chọn phân loại này.",
       "hook_type": "mistake",
-      "platforms": ["tiktok", "shopee", "shorts"],
-      "categories": ["chung", "mỹ phẩm", "đồ gia dụng"],
+      "platforms": [
+        "tiktok",
+        "shopee",
+        "shorts"
+      ],
+      "categories": [
+        "chung",
+        "mỹ phẩm",
+        "đồ gia dụng"
+      ],
       "status": "untested",
       "visual_cue": "Cầm sản phẩm cân đối bằng 2 tay trước ngực",
       "source_note": "Tư vấn chọn size"
@@ -204,18 +338,31 @@
       "id": "deal_shopee_unbox",
       "text": "Khui đơn vừa săn trên Shopee Video, cầm trên tay thấy hoàn thiện khá ưng luôn.",
       "hook_type": "deal_unbox",
-      "platforms": ["shopee"],
-      "categories": ["chung", "đồ gia dụng", "mỹ phẩm"],
+      "platforms": [
+        "shopee"
+      ],
+      "categories": [
+        "chung",
+        "đồ gia dụng",
+        "mỹ phẩm"
+      ],
       "status": "winner",
       "visual_cue": "Đưa ngay sản phẩm vào sát khung hình giây 0–1",
-      "source_note": "Shopee Video chốt voucher"
+      "source_note": "Shopee Video + oBMx_XR4bBY / 4G5q-LEcg_E"
     },
     {
       "id": "deal_voucher_stack",
       "text": "Ai định đặt mẫu này nhớ kiểm thêm mã video ở giỏ hàng góc trái kẻo hụt nha.",
       "hook_type": "deal_unbox",
-      "platforms": ["shopee", "tiktok"],
-      "categories": ["chung", "thời trang", "đồ gia dụng"],
+      "platforms": [
+        "shopee",
+        "tiktok"
+      ],
+      "categories": [
+        "chung",
+        "thời trang",
+        "đồ gia dụng"
+      ],
       "status": "tested",
       "visual_cue": "Nghiêng tay chỉ khẽ xuống góc dưới bên trái",
       "source_note": "Shopee Video Voucher"
@@ -224,8 +371,15 @@
       "id": "deal_gift_check",
       "text": "Phiên bản đợt này có điểm gì mới trên bao bì? Xem cận cùng mình nha.",
       "hook_type": "deal_unbox",
-      "platforms": ["tiktok", "shopee"],
-      "categories": ["mỹ phẩm", "thực phẩm bảo vệ sức khỏe", "chung"],
+      "platforms": [
+        "tiktok",
+        "shopee"
+      ],
+      "categories": [
+        "mỹ phẩm",
+        "thực phẩm bảo vệ sức khỏe",
+        "chung"
+      ],
       "status": "tested",
       "visual_cue": "Xoay chậm mặt trước bao bì trước ánh sáng cửa sổ",
       "source_note": "Mở hộp phiên bản mới"
@@ -234,11 +388,124 @@
       "id": "deal_shorts_honest",
       "text": "Tóm tắt nhanh ưu và điểm cần lưu ý của [tên sản phẩm] cho ai đang cân nhắc.",
       "hook_type": "deal_unbox",
-      "platforms": ["shorts", "tiktok"],
-      "categories": ["công nghệ", "đồ gia dụng", "chung"],
+      "platforms": [
+        "shorts",
+        "tiktok"
+      ],
+      "categories": [
+        "công nghệ",
+        "đồ gia dụng",
+        "chung"
+      ],
       "status": "tested",
       "visual_cue": "Nói thẳng camera ở góc 1-shot bàn trang điểm",
       "source_note": "YouTube Shorts Affiliate"
+    },
+    {
+      "id": "pain_hair_tangled_yt",
+      "text": "Sao tóc khô rồi mà vẫn rối vậy trời? Coi ngay dòng máy có ion âm gọn nhẹ này nha.",
+      "hook_type": "pain",
+      "platforms": [
+        "tiktok",
+        "shopee",
+        "shorts"
+      ],
+      "categories": [
+        "đồ gia dụng",
+        "thiết bị cá nhân"
+      ],
+      "status": "winner",
+      "visual_cue": "Cầm máy sấy ngang vai, nhíu mày nhẹ đặt câu hỏi mở",
+      "source_note": "YT x5psjuIhgOw (CellphoneS, 0-3s)"
+    },
+    {
+      "id": "skeptic_praise_flip_yt",
+      "text": "Mẫu [tên sản phẩm] ai cũng khen, nhưng coi kỹ mấy điểm cần lưu ý này trước khi bấm giỏ nha.",
+      "hook_type": "skeptic",
+      "platforms": [
+        "tiktok",
+        "shorts"
+      ],
+      "categories": [
+        "mỹ phẩm",
+        "thực phẩm bảo vệ sức khỏe",
+        "chung"
+      ],
+      "status": "winner",
+      "visual_cue": "Giữ chai/hộp trước ngực với mic cài áo, biểu cảm thẳng thắn",
+      "source_note": "YT amHrHAD8qWQ (Làm Đẹp TV, 0-5s)"
+    },
+    {
+      "id": "pain_discovery_regret_yt",
+      "text": "Tại sao giờ mới biết tới [tên sản phẩm] với cách dùng đa năng mà tiện như vầy ta?",
+      "hook_type": "pain",
+      "platforms": [
+        "tiktok",
+        "shorts",
+        "shopee"
+      ],
+      "categories": [
+        "mỹ phẩm",
+        "chăm sóc da",
+        "đồ gia dụng"
+      ],
+      "status": "winner",
+      "visual_cue": "Mở khung không cầm chai 1 nhịp rồi nâng sản phẩm lên ngang cằm",
+      "source_note": "YT x8OlZAv0zlA (Làm Đẹp TV, 0-4s)"
+    },
+    {
+      "id": "deal_guess_inside_yt",
+      "text": "Đố các bạn biết trong hộp [tên sản phẩm] này có món gì hay ho? Khui cận từng chi tiết liền nè!",
+      "hook_type": "deal_unbox",
+      "platforms": [
+        "tiktok",
+        "shopee",
+        "shorts"
+      ],
+      "categories": [
+        "công nghệ",
+        "phụ kiện",
+        "đồ gia dụng",
+        "chung"
+      ],
+      "status": "winner",
+      "visual_cue": "Gõ nhẹ lên nắp hộp đóng kín, mắt sáng hỏi trực diện camera",
+      "source_note": "YT oBMx_XR4bBY (Tuấn Ngọc đây!, 0-3s)"
+    },
+    {
+      "id": "comment_fit_check_yt",
+      "text": "[tên sản phẩm] nhìn nhỏ gọn vậy thôi chứ thử bỏ hết đồ dùng hằng ngày vào coi vừa không nha.",
+      "hook_type": "comment_reply",
+      "platforms": [
+        "shopee",
+        "tiktok",
+        "shorts"
+      ],
+      "categories": [
+        "đồ gia dụng",
+        "phụ kiện",
+        "chung"
+      ],
+      "status": "tested",
+      "visual_cue": "Giơ sản phẩm ngang vai cho thấy tỷ lệ rồi cúi nhìn xuống thao tác",
+      "source_note": "YT WVeOxMezCT4 (HẠNH MAI, 0-16s)"
+    },
+    {
+      "id": "pain_mess_dont_worry_yt",
+      "text": "Gặp cảnh bề bộn như vầy đừng vội nản, xem thông số [tên sản phẩm] xử gọn trong một lượt nha.",
+      "hook_type": "pain",
+      "platforms": [
+        "tiktok",
+        "shorts",
+        "shopee"
+      ],
+      "categories": [
+        "đồ gia dụng",
+        "công nghệ"
+      ],
+      "status": "winner",
+      "visual_cue": "Biểu cảm ngạc nhiên nhẹ rồi chuyển ánh mắt dứt khoát sang sản phẩm",
+      "source_note": "YT sKNP0URoFrM (CellphoneS, 0-4s)"
     }
   ]
 }

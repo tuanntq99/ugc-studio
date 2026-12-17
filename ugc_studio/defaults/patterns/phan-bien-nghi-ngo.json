@@ -1,9 +1,9 @@
 {
   "id": "phan-bien-nghi-ngo",
-  "name": "Phản biện nghi ngờ -> Soi nhãn thực -> Chốt giỏ hàng",
+  "name": "Phản biện khen lố -> Soi chất & điểm trừ nhẹ -> Chốt giỏ hàng",
   "categories": [
-    "thực phẩm bảo vệ sức khỏe",
     "mỹ phẩm",
+    "thực phẩm bảo vệ sức khỏe",
     "chăm sóc da",
     "chung"
   ],
@@ -16,47 +16,72 @@
   "shot_mode_hint": "one_shot",
   "pace_hint": "gon",
   "hooks": [
-    "Đừng mua [tên sản phẩm] nếu bạn nghĩ dùng 1 ngày là khác hẳn liền nha.",
-    "Nghe rần rần tưởng quảng cáo lố, cùng soi kỹ bảng thông số trên hộp này trước đã."
+    "Mẫu [tên sản phẩm] ai cũng khen, nhưng coi kỹ mấy điểm cần lưu ý này trước khi đặt nha.",
+    "Đừng chỉ nghe khen rần rần, kiểm thẳng bảng thành phần và chất [tên sản phẩm] trên tay nè."
   ],
   "beats": [
     {
       "role": "skeptic_hook",
       "type": "talk",
-      "dur_range": [2.4, 3.2],
+      "dur_range": [
+        2.4,
+        3.2
+      ],
       "mood": "hoi",
-      "guide": "Nói thẳng điều khách hay nghi ngờ để gỡ rào cản phòng vệ ngay 3 giây đầu"
+      "guide": "Mở ngược đám đông kiểu 'ai cũng khen nhưng soi kỹ nha' (học từ Làm Đẹp TV amHrHAD8qWQ)"
     },
     {
-      "role": "label_inspect",
+      "role": "live_texture_or_label",
       "type": "talk",
-      "dur_range": [2.5, 3.2],
+      "dur_range": [
+        2.6,
+        3.4
+      ],
       "mood": "nhonhe",
-      "guide": "Đọc đúng thành phần, quy cách đóng gói hoặc thông số in trên hộp từ facts"
+      "guide": "Đọc đúng thông số/quy cách in trên nhãn hoặc so tán kết cấu ngay trên tay"
     },
     {
-      "role": "honest_tradeoff",
+      "role": "honest_caveat",
       "type": "talk",
-      "dur_range": [2.4, 3.1],
+      "dur_range": [
+        2.4,
+        3.2
+      ],
       "mood": "nhonhe",
-      "guide": "Nêu rõ sản phẩm chỉ đóng vai trò hỗ trợ đều đặn hoặc lưu ý bảo quản, tạo độ tin"
+      "guide": "Nêu thẳng ai hợp/ai cân nhắc theo cơ địa & thông số hãng để tăng độ tin"
+    },
+    {
+      "role": "origin_proof",
+      "type": "talk",
+      "dur_range": [
+        2.2,
+        3.0
+      ],
+      "mood": "nhonhe",
+      "guide": "Xoay mặt sau hộp/bảng thành phần hoặc mã chính hãng (ra1rPNTHKg8)"
     },
     {
       "role": "cta",
       "type": "talk",
-      "dur_range": [2.2, 2.8],
+      "dur_range": [
+        2.0,
+        2.8
+      ],
       "mood": "chot",
-      "guide": "Khuyên ai đúng nhu cầu hãy bấm giỏ hàng góc trái kiểm tra hàng chính hãng"
+      "guide": "Khuyên ai hợp nhu cầu bấm giỏ hàng góc trái kiểm tra đúng gian hàng chính hãng"
     }
   ],
-  "cta_note": "Chỉ góc dưới trái kiểm thông tin gian hàng chính hãng và đánh giá thực tế.",
+  "cta_note": "Nhấn mạnh cơ địa/nhu cầu khác nhau rồi chốt kiểm giỏ hàng chính hãng góc trái.",
   "style_notes": [
-    "Giọng tâm sự chân thật, nhịp 1-shot ổn định không giật cục",
-    "Luôn dùng từ 'hỗ trợ / bổ sung' theo đúng facts"
+    "Học trực tiếp từ YT amHrHAD8qWQ (73,5k view): nêu nhược điểm nhẹ rồi mới chốt giúp tăng tin cậy",
+    "Giữ khung 9:16 nói trực diện cầm chai ngang ngực + cắt cận bảng nhãn/mu bàn tay"
   ],
   "avoid": [
     "Không kể trải nghiệm cá nhân hay khẳng định tuyệt đối 100%",
-    "Không hứa thời gian hiệu quả cố định"
+    "Không cam kết hiệu quả sau số ngày cố định"
   ],
-  "source_refs": ["research:tiktok-shopee-shorts-2026"]
+  "source_refs": [
+    "yt-amhrhad8qwq",
+    "yt-ra1rpnthkg8"
+  ]
 }

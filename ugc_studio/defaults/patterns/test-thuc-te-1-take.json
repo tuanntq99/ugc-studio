@@ -1,10 +1,10 @@
 {
   "id": "test-thuc-te-1-take",
-  "name": "Thử nghiệm 1-Take -> Soi chi tiết thật -> Chốt nhanh",
+  "name": "Mở tiếc nuối -> Demo đa ngữ cảnh -> Đọc nhãn -> Chốt",
   "categories": [
+    "mỹ phẩm",
     "đồ gia dụng",
     "công nghệ",
-    "thời trang",
     "chung"
   ],
   "platforms": [
@@ -17,54 +17,72 @@
   "shot_mode_hint": "one_shot",
   "pace_hint": "sat",
   "hooks": [
-    "Cầm trực tiếp [tên sản phẩm] test liền trong 1 lượt quay coi thực tế ra sao nha!",
-    "Nhìn thông số [facts nổi bật] thì ghê đó, cầm thật trên tay mới biết gọn tới mức nào."
+    "Tại sao giờ mới biết tới [tên sản phẩm] với cách dùng đa năng mà gọn tới vầy ta?",
+    "[tên sản phẩm] nhìn nhỏ vậy thôi, test sức chứa và thao tác thực tế trong 1 lượt quay nha."
   ],
   "beats": [
     {
       "role": "action_hook",
       "type": "talk",
-      "dur_range": [2.2, 3.0],
+      "dur_range": [
+        2.3,
+        3.1
+      ],
       "mood": "hoi",
-      "guide": "Cầm ngang ngực và nêu bài test thực tế ngay lập tức, không chào hỏi rườm rà"
+      "guide": "Nêu lý do đáng thử ngay 3 giây đầu như hook x8OlZAv0zlA (59,2k view)"
     },
     {
-      "role": "live_demo",
+      "role": "multi_use_demo",
       "type": "talk",
-      "dur_range": [2.6, 3.2],
+      "dur_range": [
+        2.6,
+        3.4
+      ],
       "mood": "haohung",
-      "guide": "Xoay, thử hoặc mô tả đúng tính năng cốt lõi trong 1 khung hình liền mạch"
+      "guide": "Nêu 2-3 ngữ cảnh dùng thật hoặc test bỏ đồ vừa vặn như WVeOxMezCT4"
     },
     {
       "role": "spec_verify",
       "type": "talk",
-      "dur_range": [2.5, 3.2],
+      "dur_range": [
+        2.5,
+        3.2
+      ],
       "mood": "nhonhe",
-      "guide": "Đọc thông số chính xác từ hộp (công suất, chất liệu, kích thước) bằng chữ Việt"
+      "guide": "Đọc đúng thành phần chính hoặc kích thước thực tế từ facts bằng chữ Việt"
     },
     {
-      "role": "value_fit",
+      "role": "fit_check",
       "type": "talk",
-      "dur_range": [2.3, 3.0],
+      "dur_range": [
+        2.3,
+        3.0
+      ],
       "mood": "haohung",
-      "guide": "Nêu tình huống dùng hằng ngày tiện lợi nhất cho người mua"
+      "guide": "Gợi ý đúng tình huống hằng ngày (mang đi làm, trước khi ra ngoài)"
     },
     {
       "role": "cta",
       "type": "talk",
-      "dur_range": [2.1, 2.7],
+      "dur_range": [
+        2.0,
+        2.7
+      ],
       "mood": "chot",
-      "guide": "Chốt ngắn và chỉ tay góc dưới trái xem giá cùng bảo hành trong giỏ"
+      "guide": "Chấm điểm hoặc chốt gọn, chỉ tay góc dưới trái xem giá trong giỏ hàng"
     }
   ],
-  "cta_note": "Nhấn mạnh tính liền mạch 1-take, mời kiểm đúng phân loại trong giỏ hàng.",
+  "cta_note": "Kết thúc bằng đánh giá gọn & mời kiểm đúng phân loại trong giỏ hàng.",
   "style_notes": [
-    "Giữ 1 góc quay ổn định, ưu tiên chứng minh tính năng thay vì khen chung chung",
-    "Phụ đề Karaoke chữ to rõ ngay dưới cằm"
+    "Học từ x8OlZAv0zlA (ASL 4,33s) & WVeOxMezCT4: xen kẽ nói cầm sản phẩm với cận thao tác thật",
+    "Phụ đề Karaoke rõ nét dưới cằm, mỗi câu tách 1 ý gọn"
   ],
   "avoid": [
     "Không dìm tên hãng đối thủ",
-    "Không tự bịa thông số không có trên hộp hay trang sản phẩm"
+    "Không tự bịa thông số không có trên nhãn sản phẩm"
   ],
-  "source_refs": ["research:tiktok-shopee-shorts-2026"]
+  "source_refs": [
+    "yt-x8olzav0zla",
+    "yt-wveoxmezct4"
+  ]
 }
