@@ -156,3 +156,27 @@ export function validateActionForm(form) {
     },
   };
 }
+
+export function validateVideoUrlInput(raw) {
+  const url = String(raw || "").trim();
+  if (!url || url.length > 1000) {
+    return { ok: false, url: "", error: "Hãy dán link video hợp lệ (tối đa 1000 ký tự)." };
+  }
+  if (url.startsWith("-") || /\s/.test(url)) {
+    return { ok: false, url: "", error: "Link video không được chứa khoảng trắng." };
+  }
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return { ok: false, url: "", error: "Link video phải bắt đầu bằng https:// hoặc http://." };
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return { ok: false, url: "", error: "Chỉ hỗ trợ link http:// hoặc https://." };
+  }
+  const host = (parsed.hostname || "").toLowerCase();
+  if (!host || host === "localhost" || host === "127.0.0.1" || host === "::1" || host.endsWith(".local")) {
+    return { ok: false, url: "", error: "Không hỗ trợ tải từ địa chỉ nội bộ." };
+  }
+  return { ok: true, url, error: "" };
+}

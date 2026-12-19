@@ -4,7 +4,7 @@ import { ask } from "../lib/dialog.js";
 import { MAX_PROMPT_CHARS, PACE_LABELS, beatSummary, estimatePromptLength, formatBeatsText, validatePatternForm } from "../lib/patternfmt.js";
 import {
   ACTION_CAT_LABELS, ACTION_STATUS_LABELS, FRAMEWORK_LABELS, HOOK_STATUS_LABELS, HOOK_TYPE_LABELS,
-  PATTERN_STATUS_LABELS, PLATFORM_LABELS, filterActions, filterHooks, filterPatterns, validateActionForm, validateHookForm,
+  PATTERN_STATUS_LABELS, PLATFORM_LABELS, filterActions, filterHooks, filterPatterns, validateActionForm, validateHookForm, validateVideoUrlInput,
 } from "../lib/libraryfmt.js";
 
 const DEFAULT_BEATS_TEXT = [
@@ -136,6 +136,7 @@ export async function render(ctx, el) {
               <option value="">Tất cả</option>
               ${Object.entries(PATTERN_STATUS_LABELS).map(([k, v]) => `<option value="${k}"${patStatus === k ? " selected" : ""}>${esc(v)}</option>`).join("")}
             </select></div>
+          <button type="button" class="btn-ghost btn-sm" id="pat-learn-btn">+ Học từ Link / MP4</button>
           <button type="button" class="btn-ghost btn-sm" id="pat-extract-btn">Rút từ video đã làm</button>
           <button type="button" class="btn-ghost btn-sm" id="pat-restore-btn">Khôi phục mẫu chuẩn</button>
           <button type="button" class="btn btn-sm" id="pat-new-btn">${ico("plus", 16)} Mẫu mới</button>
@@ -155,6 +156,7 @@ export async function render(ctx, el) {
       b.onclick = () => { patPlat = b.dataset.pplat; drawTemplatesTab(); };
     });
     body.querySelector("#pat-new-btn").onclick = () => openPatternModal(null);
+    body.querySelector("#pat-learn-btn").onclick = openLearnVideoModal;
     body.querySelector("#pat-extract-btn").onclick = openExtractModal;
     body.querySelector("#pat-restore-btn").onclick = async () => {
       const r = await api.restore_default_patterns();
@@ -368,6 +370,168 @@ export async function render(ctx, el) {
     };
   }
 
+  function openLearnVideoModal() {
+    let srcMode = "url";
+    let pickedToken = "";
+    let pickedName = "";
+    let analyzed = null;
+
+    const ov = ctx.dialog(`<div role="dialog" aria-labelledby="lv-h" class="card col" style="max-width:680px;width:calc(100% - 32px);max-height:90vh;overflow:auto">
+      <div class="row wrap" style="align-items:center;gap:8px">
+        <h2 id="lv-h" class="grow" style="margin:0">Học kịch bản &amp; Hook từ Link / MP4</h2>
+        <button type="button" class="btn-ghost btn-sm" id="lv-close">Đóng</button>
+      </div>
+      <p class="faint" style="margin:0">Dán link video công khai (YouTube Shorts, TikTok...) hoặc chọn file MP4 trên máy. App tự đo cắt cảnh, phiên âm tiếng Việt và lọc sạch cụm chứng thực giả.</p>
+      <div class="sz-bar" role="group" aria-label="Chọn nguồn video">
+        <button type="button" class="sz-btn" data-lv-mode="url" aria-pressed="true">Dán Link (YT / TikTok)</button>
+        <button type="button" class="sz-btn" data-lv-mode="file" aria-pressed="false">Chọn file MP4 từ máy</button>
+      </div>
+      <div id="lv-err" class="alert" role="alert" hidden></div>
+      <div id="lv-url-box">
+        <label class="lbl" for="lv-url">Link video công khai</label>
+        <input id="lv-url" type="url" placeholder="https://www.youtube.com/watch?v=... hoặc https://www.youtube.com/shorts/...">
+      </div>
+      <div id="lv-file-box" hidden class="row wrap" style="gap:8px;align-items:center">
+        <button type="button" class="btn-ghost btn-sm" id="lv-pick-btn">Chọn file video (.mp4, .mov)...</button>
+        <span id="lv-file-name" class="faint">Chưa chọn file nào</span>
+      </div>
+      <div class="row wrap" style="gap:10px">
+        <div class="grow"><label class="lbl" for="lv-cat">Ngành hàng</label><input id="lv-cat" type="text" value="chung" placeholder="đồ gia dụng, mỹ phẩm, thời trang..."></div>
+        <div class="grow"><label class="lbl" for="lv-name">Tên công thức gợi ý (tùy chọn)</label><input id="lv-name" type="text" placeholder="Để trống sẽ tự đặt theo tiêu đề video"></div>
+      </div>
+      <label class="row" style="gap:8px;cursor:pointer;font-size:13px">
+        <input type="checkbox" id="lv-claude">
+        <span>Dùng Claude tổng hợp công thức sâu hơn (nếu đã bật Claude)</span>
+      </label>
+      <div id="lv-poll"></div>
+      <div class="row" style="justify-content:flex-end;gap:8px">
+        <button type="button" class="btn" id="lv-run">Phân tích video</button>
+      </div>
+      <div id="lv-result" hidden class="col" style="gap:12px;border-top:1px solid var(--line);padding-top:12px"></div>
+    </div>`);
+
+    const $ = (q) => ov.querySelector(q);
+    const errEl = $("#lv-err"), pollEl = $("#lv-poll"), resBox = $("#lv-result"), runBtn = $("#lv-run");
+    const showErr = (m) => { errEl.textContent = m || ""; errEl.hidden = !m; };
+
+    ov.querySelectorAll("[data-lv-mode]").forEach((btn) => {
+      btn.onclick = () => {
+        srcMode = btn.dataset.lvMode;
+        ov.querySelectorAll("[data-lv-mode]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.lvMode === srcMode ? "true" : "false"));
+        $("#lv-url-box").hidden = srcMode !== "url";
+        $("#lv-file-box").hidden = srcMode !== "file";
+        showErr("");
+      };
+    });
+    $("#lv-close").onclick = () => ctx.closeDialog();
+
+    $("#lv-pick-btn").onclick = async () => {
+      if (!api.pick_video_file) return;
+      const pk = await api.pick_video_file();
+      if (pk && pk.error) { showErr(pk.error.message); return; }
+      if (!pk || !pk.token) return;
+      pickedToken = pk.token;
+      pickedName = pk.name || "video.mp4";
+      $("#lv-file-name").textContent = pickedName;
+      showErr("");
+    };
+
+    function renderResult(data) {
+      const ref = data.ref || {};
+      const pat = data.pattern_draft;
+      const hks = Array.isArray(data.hook_drafts) ? data.hook_drafts : [];
+      resBox.hidden = false;
+      resBox.innerHTML = `
+        <div class="row wrap" style="gap:6px">
+          <span class="chip ok">Ref: ${esc(ref.slug || "")}</span>
+          <span class="chip">${esc(ref.duration_s || 0)}s · ${esc(ref.shot_count || 0)} cảnh</span>
+          <span class="chip">ASL ${esc(ref.asl_s || 0)}s</span>
+          ${ref.source_channel ? `<span class="chip">${esc(ref.source_channel)}</span>` : ""}
+          <span class="chip">${esc(data.transcript_note || "")}</span>
+        </div>
+        <div class="col" style="gap:4px">
+          <strong style="font-size:13px">Nội dung bóc tách (đã lọc policy):</strong>
+          <div style="max-height:110px;overflow:auto;padding:8px;border-radius:8px;background:var(--surf2);font-size:13px">
+            ${(ref.shots || []).map((s) => `<div><strong>${esc(s.start)}–${esc(s.end)}s:</strong> ${esc(s.text)}</div>`).join("")}
+          </div>
+        </div>
+        ${pat ? `<div class="card flat col" style="padding:10px;gap:8px;background:var(--surf2)">
+          <div class="row wrap" style="gap:8px;align-items:center">
+            <strong class="grow">Công thức nháp: ${esc(pat.name)}</strong>
+            <button type="button" class="btn-ghost btn-sm" id="lv-edit-pat">Mở trình sửa chi tiết</button>
+            <button type="button" class="btn btn-sm" id="lv-save-pat">Lưu vào Kho công thức</button>
+          </div>
+          <div class="faint" style="font-size:13px">${esc((pat.hooks || [])[0] || "")}</div>
+        </div>` : ""}
+        ${hks.length ? `<div class="col" style="gap:6px">
+          <strong style="font-size:13px">Hook 3s đầu rút được (${hks.length}):</strong>
+          ${hks.map((hk, idx) => `<div class="row wrap" style="gap:8px;align-items:center;padding:8px;border-radius:8px;background:var(--surf2)">
+            <span class="grow" style="font-size:13px">${esc(hk.text)}</span>
+            <button type="button" class="btn-ghost btn-sm" data-lv-hk="${idx}">Lưu Hook</button>
+          </div>`).join("")}
+        </div>` : ""}`;
+
+      if (pat) {
+        resBox.querySelector("#lv-edit-pat").onclick = () => {
+          ctx.closeDialog();
+          openPatternModal(pat);
+        };
+        resBox.querySelector("#lv-save-pat").onclick = async (e) => {
+          const b = e.currentTarget;
+          b.disabled = true;
+          const sr = await api.save_pattern(pat.id, pat, true);
+          if (sr && sr.error) { b.disabled = false; showErr(sr.error.message); return; }
+          selPatId = sr.pattern.id;
+          b.textContent = "Đã lưu công thức";
+          ctx.toast(`Đã lưu công thức "${sr.pattern.name}".`);
+          await loadAll();
+        };
+      }
+      resBox.querySelectorAll("[data-lv-hk]").forEach((btn) => {
+        btn.onclick = async () => {
+          const hk = hks[Number(btn.dataset.lvHk)];
+          if (!hk) return;
+          btn.disabled = true;
+          const sr = await api.save_hook(hk.id, hk, true);
+          if (sr && sr.error) { btn.disabled = false; showErr(sr.error.message); return; }
+          btn.textContent = "Đã lưu Hook";
+          ctx.toast(`Đã lưu hook "${sr.hook.id}".`);
+          await loadAll();
+        };
+      });
+    }
+
+    runBtn.onclick = async () => {
+      if (!api.analyze_video_to_library) { showErr("Phiên bản backend chưa hỗ trợ phân tích video."); return; }
+      let val = "";
+      if (srcMode === "url") {
+        const chk = validateVideoUrlInput($("#lv-url").value);
+        if (!chk.ok) { showErr(chk.error); return; }
+        val = chk.url;
+      } else {
+        if (!pickedToken) { showErr("Hãy chọn 1 file video trên máy trước."); return; }
+        val = pickedToken;
+      }
+      showErr("");
+      resBox.hidden = true;
+      runBtn.disabled = true;
+      try {
+        const r = await api.analyze_video_to_library(
+          srcMode, val, $("#lv-cat").value.trim() || "chung", "", $("#lv-name").value.trim(), Boolean($("#lv-claude").checked),
+        );
+        if (r && r.error) { showErr(r.error.message); return; }
+        const st = await ctx.poll(r.job, { host: pollEl, label: "Đang tải và phân tích video mẫu" });
+        if (st.state === "cancelled") { showErr("Đã hủy phân tích."); return; }
+        if (st.state !== "done" || !st.result) { showErr((st.error && st.error.message) || "Không phân tích được video."); return; }
+        analyzed = st.result;
+        renderResult(analyzed);
+        ctx.toast(`Đã phân tích xong "${analyzed.ref?.slug || "video"}" vào analysis/refs/.`);
+      } finally {
+        runBtn.disabled = false;
+      }
+    };
+  }
+
   // ===================== TAB 2: KHO HOOK (HOOK BANK) =====================
   function drawHooksTab() {
     const shown = filterHooks(hooks, { platform: hookPlat, hookType, status: hookStatus, query: hookQuery });
@@ -379,7 +543,7 @@ export async function render(ctx, el) {
             <select id="hk-type"><option value="">Tất cả</option>${Object.entries(HOOK_TYPE_LABELS).map(([k, v]) => `<option value="${k}"${hookType === k ? " selected" : ""}>${esc(v)}</option>`).join("")}</select></div>
           <div><label class="lbl" for="hk-st">Trạng thái</label>
             <select id="hk-st"><option value="">Tất cả</option>${Object.entries(HOOK_STATUS_LABELS).map(([k, v]) => `<option value="${k}"${hookStatus === k ? " selected" : ""}>${esc(v)}</option>`).join("")}</select></div>
-          <button type="button" class="btn-ghost btn-sm" id="hk-restore-btn">Khôi phục 24 hook mẫu</button>
+          <button type="button" class="btn-ghost btn-sm" id="hk-restore-btn">Khôi phục hook mẫu</button>
           <button type="button" class="btn btn-sm" id="hk-new-btn">${ico("plus", 16)} Thêm Hook</button>
         </div>
         <div class="sz-bar" role="group" aria-label="Lọc nền tảng hook">
@@ -396,7 +560,7 @@ export async function render(ctx, el) {
     body.querySelector("#hk-restore-btn").onclick = async () => {
       const r = await api.restore_default_hooks();
       if (r && r.error) { ctx.toast(r.error.message); return; }
-      ctx.toast(r.restored && r.restored.length ? `Đã thêm ${r.restored.length} hook mẫu.` : "Đã có đủ 24 hook mẫu.");
+      ctx.toast(r.restored && r.restored.length ? `Đã thêm ${r.restored.length} hook mẫu.` : "Đã có đủ hook mẫu.");
       await loadAll();
     };
 
